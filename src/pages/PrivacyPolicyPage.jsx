@@ -7,7 +7,7 @@ import * as CookieConsent from 'vanilla-cookieconsent';
 
 const content = {
   "hebrew": {
-    "lastUpdated": "תאריך פרסום ותחילת תוקף: 30/9/2026",
+    "lastUpdated": "תאריך פרסום ותחילת תוקף: 30/11/2026",
     "version": "גרסה: 1",
     "note": "הנוסח העברי של מדיניות זו הוא הנוסח המחייב. הנוסח האנגלי הוא תרגום בלבד.",
     "sections": [
@@ -76,7 +76,7 @@ const content = {
               [
                 "זהות ופרטי קשר",
                 "שם פרטי ושם משפחה, דוא\"ל, טלפון, קידומת מדינה, עיר, אזור, אזור זמן, שפה מועדפת, תאריך לידה, מגדר",
-                "יצירת החשבון, אימות גיל (18+), התאמת שפה ושעות, יצירת קשר בענייני החשבון"
+                "יצירת החשבון, אימות גיל (16+), התאמת שפה ושעות, יצירת קשר בענייני החשבון"
               ],
               [
                 "גוף ותזונה",
@@ -685,15 +685,15 @@ const content = {
         ]
       },
       {
-        "title": "12. קטינים",
+        "title": "12. גיל מינימלי",
         "blocks": [
           {
             "type": "p",
-            "text": "השירות מיועד רק לבני 18 ומעלה. ההרשמה חוסמת תאריך לידה מתחת לגיל 18, ואין אפשרות הרשמה בהסכמת הורה. אנחנו לא אוספים ביודעין מידע על קטינים."
+            "text": "השירות מיועד רק לבני 16 ומעלה. ההרשמה חוסמת תאריך לידה מתחת לגיל 16, ואין אפשרות הרשמה בהסכמת הורה. אנחנו לא אוספים ביודעין מידע על מי שמתחת לגיל 16."
           },
           {
             "type": "p",
-            "text": "אם נגלה שמשתמש הוא מתחת לגיל 18, נסגור את החשבון ונמחק את המידע כמתואר בסעיף 9. אם שולם עבור מנוי, נטפל בהחזר לפי הדין."
+            "text": "אם נגלה שמשתמש הוא מתחת לגיל 16, נסגור את החשבון ונמחק את המידע כמתואר בסעיף 9. אם שולם עבור מנוי, נטפל בהחזר לפי הדין."
           }
         ]
       },
@@ -771,7 +771,7 @@ const content = {
     ]
   },
   "english": {
-    "lastUpdated": "Publication and effective date: 30 September 2026",
+    "lastUpdated": "Publication and effective date: 30 November 2026",
     "version": "Version: 1",
     "note": "The Hebrew version of this policy controls. This English text is a translation.",
     "sections": [
@@ -840,7 +840,7 @@ const content = {
               [
                 "Identity and contact",
                 "First and last name, email, phone, country code, city, region, time zone, preferred language, date of birth, gender",
-                "Creating your account, checking your age (18+), setting language and times, contacting you about your account"
+                "Creating your account, checking your age (16+), setting language and times, contacting you about your account"
               ],
               [
                 "Body and diet",
@@ -1449,15 +1449,15 @@ const content = {
         ]
       },
       {
-        "title": "12. Children",
+        "title": "12. Minimum age",
         "blocks": [
           {
             "type": "p",
-            "text": "The service is only for people aged 18 and over. Sign-up blocks any date of birth under 18, and there is no way to register with a parent's consent. We do not knowingly collect information about minors."
+            "text": "The service is only for people aged 16 and over. Sign-up blocks any date of birth under 16, and there is no way to register with a parent's consent. We do not knowingly collect information about anyone under 16."
           },
           {
             "type": "p",
-            "text": "If we learn that a user is under 18, we will close the account and delete the information as described in Section 9. If a subscription was paid for, we will handle any refund as the law requires."
+            "text": "If we learn that a user is under 16, we will close the account and delete the information as described in Section 9. If a subscription was paid for, we will handle any refund as the law requires."
           }
         ]
       },
