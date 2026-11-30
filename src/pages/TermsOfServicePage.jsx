@@ -6,7 +6,7 @@ import { focusClass, titleFont } from '../components/brand/ui';
 
 const content = {
   "hebrew": {
-    "lastUpdated": "תאריך פרסום ותחילת תוקף: 30/9/2026",
+    "lastUpdated": "תאריך פרסום ותחילת תוקף: 30/11/2026",
     "version": "גרסה: 1",
     "note": "הנוסח העברי של תנאים אלה הוא הנוסח המחייב. הנוסח האנגלי הוא תרגום בלבד.",
     "sections": [
@@ -105,7 +105,7 @@ const content = {
         "blocks": [
           {
             "type": "p",
-            "text": "השירות מיועד רק לבני 18 ומעלה. אין אפשרות להירשם בהסכמת הורה. אם אתם מתחת לגיל 18, אל תשתמשו בשירות. אם נגלה שמשתמש הוא קטין, נסגור את החשבון."
+            "text": "השירות מיועד רק לבני 16 ומעלה. אין אפשרות להירשם בהסכמת הורה. אם אתם מתחת לגיל 16, אל תשתמשו בשירות. אם נגלה שמשתמש הוא מתחת לגיל 16, נסגור את החשבון."
           }
         ]
       },
@@ -614,7 +614,7 @@ const content = {
     ]
   },
   "english": {
-    "lastUpdated": "Publication and effective date: 30 September 2026",
+    "lastUpdated": "Publication and effective date: 30 November 2026",
     "version": "Version: 1",
     "note": "The Hebrew version of these terms controls. This English text is a translation.",
     "sections": [
@@ -713,7 +713,7 @@ const content = {
         "blocks": [
           {
             "type": "p",
-            "text": "The service is only for people aged 18 and over. There is no way to register with a parent's consent. If you are under 18, do not use the service. If we learn that a user is a minor, we will close the account."
+            "text": "The service is only for people aged 16 and over. There is no way to register with a parent's consent. If you are under 16, do not use the service. If we learn that a user is under 16, we will close the account."
           }
         ]
       },
