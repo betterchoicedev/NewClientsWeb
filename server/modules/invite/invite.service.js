@@ -8,7 +8,9 @@ const {
   loadDietitianSettings,
   toPublicInvite,
   toPublicDietitian,
+  toPublicPartner,
 } = require('../../services/dietitian-invite');
+const { BETTERCHOICE_COMPANY_ID } = require('../../utils/constants');
 const { recordCodeSignup } = require('../../services/signup-attribution');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -160,4 +162,15 @@ async function getMyDietitian(userId, { clientDB, adminDB, now = () => Date.now(
   return card;
 }
 
-module.exports = { WELCOME_WINDOW_MS, lookupInvite, resolveSignupProvider, claimInviteCode, getMyDietitian };
+// The signed-in client's partner (their coach's company) for the badge on Home, or null.
+async function getMyPartner(userId, { clientDB, adminDB }) {
+  if (!adminDB) return null;
+  const { data: client } = await clientDB.from('clients').select('user_code').eq('user_id', userId).maybeSingle();
+  if (!client?.user_code) return null;
+  const { data: chatUser } = await adminDB.from('chat_users').select('provider_id').eq('user_code', client.user_code).maybeSingle();
+  if (!chatUser?.provider_id) return null;
+  const owner = await loadProfileWithCompany(chatUser.provider_id, { adminDB });
+  return toPublicPartner(owner?.company, { houseCompanyId: BETTERCHOICE_COMPANY_ID });
+}
+
+module.exports = { WELCOME_WINDOW_MS, lookupInvite, resolveSignupProvider, claimInviteCode, getMyDietitian, getMyPartner };

@@ -21,6 +21,7 @@ const copy = {
     privacy: 'Privacy',
     terms: 'Terms',
     accessibility: 'Accessibility',
+    partners: 'Partners',
     legal: 'Legal',
   },
   hebrew: {
@@ -35,6 +36,7 @@ const copy = {
     privacy: 'פרטיות',
     terms: 'תנאי שימוש',
     accessibility: 'נגישות',
+    partners: 'שותפים',
     legal: 'מידע משפטי',
   },
 };
@@ -94,6 +96,7 @@ function MarketingFooter() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <Lockup height={18} />
         <nav aria-label={c.legal} className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <Link to="/partners" className={linkClass}>{c.partners}</Link>
           <Link to="/privacy-policy" className={linkClass}>{c.privacy}</Link>
           <Link to="/terms" className={linkClass}>{c.terms}</Link>
           <Link to="/accessibility-statement" className={linkClass}>{c.accessibility}</Link>

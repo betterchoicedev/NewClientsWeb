@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { readOnboardingCompanyContext, saveOnboardingCompanyContext } from '../features/onboarding/onboardingCompanyContext';
 import { AuthShell, AuthNotice } from '../components/brand/AuthShell';
 import { primaryButton, secondaryButton } from '../components/brand/ui';
+import PartnerInvite, { inviteCodeFrom } from '../features/partners/PartnerInvite';
 
 async function ensureOnboardingCompanyContext(managerId, linkId) {
   const existing = readOnboardingCompanyContext();
@@ -29,7 +30,15 @@ async function ensureOnboardingCompanyContext(managerId, linkId) {
   }
 }
 
+// /signup#c=CODE (a coach's or partner's invite code) shows who invited the visitor and the
+// code to type in the app. Everything else is the older #d= invitation flow below.
 function SignupPage() {
+  const { hash, search } = useLocation();
+  if (inviteCodeFrom(hash, search)) return <PartnerInvite hash={hash} search={search} />;
+  return <InvitationLinkSignup />;
+}
+
+function InvitationLinkSignup() {
   const { language } = useLanguage();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();

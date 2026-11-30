@@ -4,6 +4,7 @@ import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import LandingPage from './pages/LandingPage';
 import SignupPage from './pages/SignupPage';
+import PartnersPage from './pages/PartnersPage';
 import OpenAppPage from './pages/OpenAppPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import AuthCallbackPage from './pages/AuthCallbackPage';
@@ -70,6 +71,7 @@ function App() {
 
                 {/* Company campaign pages (unchanged) */}
                 <Route path="/landing" element={<LandingPage />} />
+                <Route path="/partners" element={<PartnersPage />} />
 
                 {/* Legal */}
                 <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />

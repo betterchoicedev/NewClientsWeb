@@ -225,3 +225,33 @@ test('code lookups are limited per caller and reset after the window', () => {
   at += 60000;
   assert.equal(call(limiter, '1.1.1.1').passed, true);
 });
+
+// ── Partner badge ──────────────────────────────────────────────────────────────────
+
+const { toPublicPartner } = require('../services/dietitian-invite');
+const { getMyPartner } = require('../modules/invite/invite.service');
+const { BETTERCHOICE_COMPANY_ID } = require('../utils/constants');
+
+const withLogo = (extra = {}) => ({ ui: { branding: { logoUrl: 'https://cdn.example.test/logo.png', ...extra } } });
+
+test('partner badge: a partner company with a logo, never the house company', () => {
+  const house = { houseCompanyId: BETTERCHOICE_COMPANY_ID };
+  assert.deepEqual(toPublicPartner({ id: GYM, name: " Elad's Gym ", config: withLogo() }, house), { name: "Elad's Gym", logoUrl: 'https://cdn.example.test/logo.png' });
+  assert.equal(toPublicPartner({ id: BETTERCHOICE_COMPANY_ID, name: 'BetterChoice', config: withLogo() }, house), null);
+  assert.equal(toPublicPartner({ id: GYM, name: 'No logo', config: {} }, house), null);
+  assert.equal(toPublicPartner({ id: GYM, name: 'Http logo', config: { ui: { branding: { logoUrl: 'http://x/logo.png' } } } }, house), null);
+  assert.equal(toPublicPartner({ id: GYM, name: 'Off', config: withLogo({ showPartnerBadge: false }) }, house), null);
+  assert.equal(toPublicPartner({ id: GYM, name: '', config: withLogo() }, house), null);
+  assert.equal(toPublicPartner(null, house), null);
+});
+
+test('my partner follows the client coach company', async () => {
+  const db = chatDB();
+  db.tables.companies[0].config = withLogo();
+  db.tables.chat_users[0].provider_id = DANA;
+  const clientDB = fakeDB({ clients: [{ user_id: 'auth-1', user_code: 'ABC123' }] });
+  assert.deepEqual(await getMyPartner('auth-1', { clientDB, adminDB: db }), { name: "Elad's Gym", logoUrl: 'https://cdn.example.test/logo.png' });
+  db.tables.chat_users[0].provider_id = null;
+  assert.equal(await getMyPartner('auth-1', { clientDB, adminDB: db }), null);
+  assert.equal(await getMyPartner('nobody', { clientDB, adminDB: db }), null);
+});
