@@ -3,7 +3,10 @@
     "details": [
       {
         "appIDs": ["TGJUABB9YA.com.betterchoice.betterchoiceai"],
-        "components": [{ "/": "/signup*", "comment": "Dietitian links: /signup#c=CODE" }]
+        "components": [
+          { "/": "/signup*", "comment": "Dietitian links: /signup#c=CODE" },
+          { "/": "/open/*", "comment": "Beti's WhatsApp links: /open/?to=plan" }
+        ]
       }
     ]
   }
