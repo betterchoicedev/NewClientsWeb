@@ -9,6 +9,7 @@ const {
   toPublicInvite,
   toPublicDietitian,
 } = require('../../services/dietitian-invite');
+const { recordCodeSignup } = require('../../services/signup-attribution');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -72,7 +73,7 @@ const ENTITLED = new Set(['active', 'trialing']);
 
 // Attaches the signed-in client to the dietitian behind the code. Allowed until the client
 // has finished onboarding or started a plan, so nobody switches to a cheaper plan later.
-async function claimInviteCode(userId, rawCode, { clientDB, adminDB, ensureClientAndChatUser }) {
+async function claimInviteCode(userId, rawCode, { clientDB, adminDB, ensureClientAndChatUser, attribution = null, recordSignup = recordCodeSignup }) {
   if (!adminDB) throw httpError(503, 'Invite codes are not available');
   if (!normalizeInviteCode(rawCode)) throw httpError(400, 'Invalid code', 'invalid_code');
 
@@ -110,6 +111,15 @@ async function claimInviteCode(userId, rawCode, { clientDB, adminDB, ensureClien
       .update({ provider_id: settings.profile_id, updated_at: now })
       .eq('user_id', userId);
     if (mirrorErr) console.warn('Could not mirror provider_id on clients', mirrorErr.message);
+    // For the partner sign-up report. A code typed in onboarding is "typed" unless the app says otherwise.
+    await recordSignup({
+      userCode: client.user_code,
+      code: rawCode,
+      source: attribution?.source || 'typed',
+      campaign: attribution?.campaign,
+      platform: attribution?.platform,
+      ownerProfileId: settings.profile_id,
+    }, { adminDB });
   }
 
   return toPublicInvite(presentable(settings, owner));

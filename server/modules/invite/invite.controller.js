@@ -15,13 +15,15 @@ async function lookup(req, res) {
   }
 }
 
-// POST /api/my-dietitian/claim-code { code }: attach the signed-in client to that dietitian.
+// POST /api/my-dietitian/claim-code { code, source?, campaign?, platform? }: attach the signed-in
+// client to that dietitian. The optional fields say how the code arrived (for the sign-up report).
 async function claim(req, res) {
   try {
     const invite = await svc.claimInviteCode(req.userId, req.body?.code, {
       clientDB,
       adminDB,
       ensureClientAndChatUser,
+      attribution: { source: req.body?.source, campaign: req.body?.campaign, platform: req.body?.platform },
     });
     return res.json({ invite });
   } catch (error) {

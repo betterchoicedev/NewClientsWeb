@@ -1,6 +1,7 @@
 const { clientDB, supabaseAuth, adminDB, createStatelessAuthClient } = require('../../config/db');
 const { decodeJwtPayloadServer } = require('../../utils/helpers');
 const { resolveSignupProvider } = require('../invite/invite.service');
+const { recordCodeSignup, recordOldLinkSignup } = require('../../services/signup-attribution');
 
 // ─── Auth helper functions ────────────────────────────────────────────────────
 
@@ -489,7 +490,7 @@ async function deleteAccount(req, res) {
 
 async function signup(req, res) {
   try {
-    const { email, password, userData = {}, invitationToken, providerId, managerLinkData, inviteCode } = req.body;
+    const { email, password, userData = {}, invitationToken, providerId, managerLinkData, inviteCode, inviteSource, inviteCampaign, invitePlatform } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
     if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
 
@@ -663,6 +664,16 @@ async function signup(req, res) {
 
         if (!chatUserError) { chatUserCreated = true; chatUserDataResult = chatUserResult; }
       } catch (chatError) { console.error('⚠️ Error creating chat user (non-critical):', chatError); }
+    }
+
+    // Which code (or old link) brought this client, for the partner sign-up report. Never blocks signup.
+    if (chatUserCreated && finalProviderId) {
+      const recorded = inviteCode
+        ? await recordCodeSignup({ userCode, code: inviteCode, source: inviteSource, campaign: inviteCampaign, platform: invitePlatform, ownerProfileId: finalProviderId }, { adminDB })
+        : false;
+      if (!recorded && managerId && finalProviderId === managerId) {
+        await recordOldLinkSignup({ userCode, managerId, platform: invitePlatform }, { adminDB });
+      }
     }
 
     if (invitationToken && !registrationRule && adminDB) {
@@ -872,6 +883,9 @@ async function createClient(req, res) {
       managerLinkData,
       providerToken,
       inviteCode,
+      inviteSource,
+      inviteCampaign,
+      invitePlatform,
     } = req.body;
 
     if (!userId || !userData) {
@@ -1048,6 +1062,7 @@ async function createClient(req, res) {
 
     if (adminDB && data?.[0]) {
       try {
+        const socialProviderId = (await resolveSignupProvider({ inviteCode, providerId }, { adminDB })) || null;
         const chatUserData = {
           user_code: userCode,
           full_name: `${userData.first_name || ''} ${userData.last_name || ''}`.trim(),
@@ -1055,7 +1070,7 @@ async function createClient(req, res) {
           phone_number: userData.phone,
           whatsapp_number: userData.phone,
           platform: userData.platform || 'whatsapp',
-          provider_id: (await resolveSignupProvider({ inviteCode, providerId }, { adminDB })) || null,
+          provider_id: socialProviderId,
           activated: true,
           is_verified: false,
           language: 'en',
@@ -1070,6 +1085,15 @@ async function createClient(req, res) {
         if (!chatUserError) {
           chatUserCreated = true;
           chatUserDataResult = chatUserResult;
+          // Which code (or old link) brought this client, for the partner sign-up report.
+          if (socialProviderId) {
+            const recorded = inviteCode
+              ? await recordCodeSignup({ userCode, code: inviteCode, source: inviteSource, campaign: inviteCampaign, platform: invitePlatform, ownerProfileId: socialProviderId }, { adminDB })
+              : false;
+            if (!recorded && managerLinkData?.manager_id && socialProviderId === managerLinkData.manager_id) {
+              await recordOldLinkSignup({ userCode, managerId: socialProviderId, platform: invitePlatform }, { adminDB });
+            }
+          }
         }
       } catch (chatError) {
         console.error('Error creating chat user:', chatError);
