@@ -2,6 +2,7 @@ const { clientDB, adminDB } = require('../../config/db');
 const { sendWhatsAppWelcomeToPhone, sendWhatsAppWelcomeByUserId } = require('../../services/whatsapp.service');
 const { generateDailyMacroSummary, generateWeeklyMacroSummary } = require('../../services/svg.service');
 const { INGREDIENT_REPORT_TYPES } = require('../../utils/constants');
+const { sendContactNotice } = require('../../services/contact-notice');
 
 async function submitWaitingList(req, res) {
   try {
@@ -103,6 +104,9 @@ async function submitContactForm(req, res) {
       console.error('Supabase error:', error);
       return res.status(500).json({ error: 'Database error', message: 'Failed to save contact message' });
     }
+
+    // Saved. Tell the team, without making the visitor wait for it (it never throws).
+    sendContactNotice({ fullName, email, phone, message });
 
     res.status(200).json({ success: true, message: 'Contact form submitted successfully', id: data[0]?.id });
   } catch (error) {

@@ -12,7 +12,10 @@ function callerOf(req) {
   return forwarded || req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
-function createLookupLimiter({ windowMs = WINDOW_MS, max = MAX_PER_WINDOW, now = () => Date.now() } = {}) {
+function createLookupLimiter({
+  windowMs = WINDOW_MS, max = MAX_PER_WINDOW, now = () => Date.now(),
+  message = 'Too many code lookups. Please try again in a minute.', code = 'too_many_lookups',
+} = {}) {
   const hits = new Map(); // caller -> { start, count }
   return function lookupLimiter(req, res, next) {
     const at = now();
@@ -26,7 +29,7 @@ function createLookupLimiter({ windowMs = WINDOW_MS, max = MAX_PER_WINDOW, now =
     entry.count += 1;
     if (entry.count > max) {
       res.set('Retry-After', String(Math.ceil((entry.start + windowMs - at) / 1000)));
-      return res.status(429).json({ error: 'Too many code lookups. Please try again in a minute.', code: 'too_many_lookups' });
+      return res.status(429).json({ error: message, message, code });
     }
     return next();
   };
