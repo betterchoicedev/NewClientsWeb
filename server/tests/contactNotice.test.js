@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildContactNotice, sendContactNotice } = require('../services/contact-notice');
+const { buildContactNotice, sendContactNotice, contactMessageRow } = require('../services/contact-notice');
 const { createLookupLimiter } = require('../modules/invite/lookup-limit');
 
 const enquiry = {
@@ -9,6 +9,18 @@ const enquiry = {
   phone: '050-0000000',
   message: '[Partner programme] Business: Example Gym\nWe have 300 members.',
 };
+
+test('the saved row uses only columns the contact_messages table has, and no IP address', () => {
+  const columns = ['id', 'full_name', 'email', 'phone', 'message', 'user_agent', 'created_at', 'updated_at', 'status', 'priority', 'assigned_to', 'notes'];
+  const row = contactMessageRow(enquiry, { userAgent: 'Mozilla/5.0', now: () => new Date('2026-12-01T10:00:00Z') });
+  for (const key of Object.keys(row)) assert.ok(columns.includes(key), `${key} is not a column`);
+  assert.equal('ip_address' in row, false);
+  assert.deepEqual(row, {
+    full_name: 'Dana Levi', email: 'dana@example.com', phone: '050-0000000',
+    message: enquiry.message, user_agent: 'Mozilla/5.0', created_at: '2026-12-01T10:00:00.000Z',
+  });
+  assert.equal(contactMessageRow({ fullName: 'A', email: 'a@example.com', message: 'Hi' }).phone, null);
+});
 
 test('a partner enquiry is named as one and carries the contact details', () => {
   const text = buildContactNotice(enquiry);
