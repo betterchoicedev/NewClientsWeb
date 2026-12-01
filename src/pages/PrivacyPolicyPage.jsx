@@ -110,7 +110,7 @@ const content = {
               ],
               [
                 "קשר לאיש מקצוע או לארגון",
-                "מזהה המנהל שהזמין אתכם (manager_id), קישור ההזמנה, מזהה הארגון, תשובות לשאלות הרשמה שהארגון הוסיף",
+                "מזהה המנהל שהזמין אתכם (manager_id), קישור ההזמנה, קוד ההזמנה והדרך שבה הגעתם (קוד QR, קישור או הקלדה), מזהה הארגון, תשובות לשאלות הרשמה שהארגון הוסיף",
                 "שיוך החשבון לאיש המקצוע או לארגון שהזמין אתכם (ראו סעיף 5.10)"
               ],
               [
@@ -338,6 +338,10 @@ const content = {
           {
             "type": "p",
             "text": "אנחנו לא נותנים שירות של דיאטנית מוסמכת. איש המקצוע או הארגון משתמשים במידע במסגרת הקשר שלהם אתכם."
+          },
+          {
+            "type": "p",
+            "text": "אנחנו שומרים באיזה קוד הזמנה הצטרפתם ואיך הגעתם (קוד QR, קישור או הקלדה). מי שהזמין אתכם רואה כמה לקוחות הצטרפו דרך כל קוד ולאן התקדמו (סיימו הגדרה, במסלול, משלמים). **אלה מספרים בלבד, בלי שמות.**"
           },
           {
             "type": "p",
@@ -874,7 +878,7 @@ const content = {
               ],
               [
                 "Link to a professional or organization",
-                "The ID of the manager who invited you (manager_id), the invitation link, the organization ID, answers to onboarding questions the organization added",
+                "The ID of the manager who invited you (manager_id), the invitation link, the invite code and how you arrived (QR code, link, or typed), the organization ID, answers to onboarding questions the organization added",
                 "Linking your account to the professional or organization that invited you (see Section 5.10)"
               ],
               [
@@ -1102,6 +1106,10 @@ const content = {
           {
             "type": "p",
             "text": "We do not provide a licensed dietitian service. The professional or organization uses this information as part of their relationship with you."
+          },
+          {
+            "type": "p",
+            "text": "We keep which invite code you joined with and how you arrived (QR code, link, or typed). Whoever invited you sees how many clients joined through each code and how far they got (finished setup, on a plan, paying). **These are counts only, with no names.**"
           },
           {
             "type": "p",

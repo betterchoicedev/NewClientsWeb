@@ -151,6 +151,20 @@ function companyLogoUrl(companyConfig) {
   return typeof url === 'string' && /^https:\/\//.test(url) ? url : null;
 }
 
+// The partner badge in the app ("with <logo> Home4sport"): the client's company, when it is a
+// partner that uploaded a logo. BetterChoice's own company never shows a badge, and a company
+// can switch it off with config.ui.branding.showPartnerBadge = false.
+function toPublicPartner(company, { houseCompanyId } = {}) {
+  if (!company?.id || company.id === houseCompanyId) return null;
+  const config = company.config && typeof company.config === 'object' ? company.config : null;
+  const branding = config?.ui?.branding;
+  if (branding?.showPartnerBadge === false) return null;
+  const logoUrl = companyLogoUrl(config);
+  const name = typeof company.name === 'string' ? company.name.trim() : '';
+  if (!logoUrl || !name) return null;
+  return { name: name.slice(0, 60), logoUrl };
+}
+
 // What the in-app landing page shows for a code. No prices: the paywall shows those later.
 function toPublicInvite({ settings, profileName, companyName, companyConfig }) {
   return {
@@ -203,5 +217,6 @@ module.exports = {
   loadDietitian,
   toPublicInvite,
   toPublicDietitian,
+  toPublicPartner,
   presetPaywallFlow,
 };

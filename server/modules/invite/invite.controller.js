@@ -15,13 +15,15 @@ async function lookup(req, res) {
   }
 }
 
-// POST /api/my-dietitian/claim-code { code }: attach the signed-in client to that dietitian.
+// POST /api/my-dietitian/claim-code { code, source?, campaign?, platform? }: attach the signed-in
+// client to that dietitian. The optional fields say how the code arrived (for the sign-up report).
 async function claim(req, res) {
   try {
     const invite = await svc.claimInviteCode(req.userId, req.body?.code, {
       clientDB,
       adminDB,
       ensureClientAndChatUser,
+      attribution: { source: req.body?.source, campaign: req.body?.campaign, platform: req.body?.platform },
     });
     return res.json({ invite });
   } catch (error) {
@@ -30,11 +32,18 @@ async function claim(req, res) {
   }
 }
 
-// GET /api/my-dietitian: the "My dietitian" card. { dietitian: null } when there is none.
+// GET /api/my-dietitian: the "My dietitian" card and the partner badge.
+// { dietitian: null, partner: null } when there is neither.
 async function mine(req, res) {
   try {
-    const dietitian = await svc.getMyDietitian(req.userId, { clientDB, adminDB });
-    return res.json({ dietitian });
+    const [dietitian, partner] = await Promise.all([
+      svc.getMyDietitian(req.userId, { clientDB, adminDB }),
+      svc.getMyPartner(req.userId, { clientDB, adminDB }).catch((error) => {
+        console.warn('GET /api/my-dietitian: partner skipped', error?.message || error);
+        return null;
+      }),
+    ]);
+    return res.json({ dietitian, partner });
   } catch (error) {
     console.error('GET /api/my-dietitian error:', error);
     return res.status(500).json({ error: 'Failed to load dietitian' });

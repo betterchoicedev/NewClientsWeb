@@ -1,13 +1,17 @@
 const { Router } = require('express');
 const ctrl = require('./marketing.controller');
 const { requireAuth } = require('../../middlewares/auth');
+const { createLookupLimiter } = require('../invite/lookup-limit');
 
 const router = Router();
+
+// The contact form is public and each message alerts the team: five a minute per caller is plenty.
+const contactLimiter = createLookupLimiter({ max: 5, message: 'Too many messages. Please try again in a minute.', code: 'too_many_messages' });
 
 router.post('/waiting-list/submit',               ctrl.submitWaitingList);
 router.get( '/waiting-list/validate-token',       ctrl.validateInvitationToken);
 router.post('/waiting-list/mark-used',            ctrl.markInvitationUsed);
-router.post('/contact',                           ctrl.submitContactForm);
+router.post('/contact',                           contactLimiter, ctrl.submitContactForm);
 router.post('/ingredient-reports',                ctrl.submitIngredientReport);
 
 router.post('/db/registration-links/find',                          ctrl.findRegistrationLink);
