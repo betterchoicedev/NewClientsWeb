@@ -16,6 +16,7 @@ const {
   loadFreeMonthProgress,
 } = require('../../services/paywall-flow');
 const { loadDietitian, applyDietitianOverrides } = require('../../services/dietitian-invite');
+const { recordCodeUse } = require('../../services/code-redemptions');
 
 const VALID_PHASES = new Set(['welcome', 'products', 'promo', 'payment', 'questions', 'committing', 'pwa', 'finalizing', 'done']);
 const MAX_DRAFT_BYTES = 48 * 1024;
@@ -1450,6 +1451,19 @@ async function applyBypassPromo(userId, { code, companyId, productIds = [] }, { 
   if (validation.companyId) {
     await assignClientToCompanyManager(userId, validation.companyId, { clientDB, adminDB });
   }
+
+  // Who used which code, for the per-code usage report on the dietitian site (never throws).
+  await recordCodeUse(
+    {
+      userId,
+      userCode,
+      code: validation.code,
+      codeType: 'free',
+      companyId: validation.companyId,
+      freeMonths: validation.freeMonths,
+    },
+    adminDB
+  );
 
   setImmediate(() => {
     createAndSaveOnboardingMealPlanForUser(userId, userCode, { clientDB, adminDB }).catch((e) => {

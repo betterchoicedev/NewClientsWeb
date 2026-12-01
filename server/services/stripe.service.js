@@ -2,6 +2,7 @@ const stripe = require('../config/stripe');
 const { isDigitalOnlyPlan, isMembershipPrice, getDigitalOnlyAmount } = require('../utils/helpers');
 const { DIGITAL_ONLY_PRICE_ID } = require('../utils/constants');
 const { COMPANY_OFFER_SUBSCRIPTION_TYPE, isCompanyOfferSubscription } = require('./company-offer');
+const { recordCheckoutCodes, recordFirstPayment } = require('./code-redemptions');
 
 // ─── Subscription helpers (used by several webhook handlers) ──────────────────
 
@@ -453,7 +454,7 @@ async function handleSubscriptionDeleted(subscription, { clientDB, adminDB }) {
   }
 }
 
-async function handlePaymentSucceeded(invoice, { clientDB }) {
+async function handlePaymentSucceeded(invoice, { clientDB, adminDB }) {
   console.log('✅ Processing successful payment:', invoice.id);
   try {
     if (!invoice.subscription) return;
@@ -465,6 +466,9 @@ async function handlePaymentSucceeded(invoice, { clientDB }) {
     const subscription = await stripe.subscriptions.retrieve(invoice.subscription);
     const userId = subscription.metadata?.user_id;
     if (!userId) return;
+
+    // A real payment: stamp it on the codes this user used (commission report; never throws).
+    await recordFirstPayment(userId, adminDB);
 
     const paymentData = {
       user_id: userId,
@@ -563,6 +567,8 @@ function buildStripeWebhookHandler({ clientDB, adminDB, sendWhatsAppWelcomeByUse
       switch (event.type) {
         case 'checkout.session.completed':
           await handleCheckoutCompleted(event.data.object, { clientDB });
+          // Which discount code was used, for the per-code usage report (never throws).
+          await recordCheckoutCodes(event.data.object, { clientDB, adminDB });
           if (event.data.object.subscription) {
             const sub = await stripe.subscriptions.retrieve(event.data.object.subscription, { expand: ['items.data.price'] });
             await handleSubscriptionCreated(sub, { clientDB, adminDB, sendWhatsAppWelcomeByUserId });
@@ -578,7 +584,7 @@ function buildStripeWebhookHandler({ clientDB, adminDB, sendWhatsAppWelcomeByUse
           await handleSubscriptionDeleted(event.data.object, { clientDB, adminDB });
           break;
         case 'invoice.payment_succeeded':
-          await handlePaymentSucceeded(event.data.object, { clientDB });
+          await handlePaymentSucceeded(event.data.object, { clientDB, adminDB });
           break;
         case 'invoice.payment_failed':
           await handlePaymentFailed(event.data.object, { clientDB, adminDB });
