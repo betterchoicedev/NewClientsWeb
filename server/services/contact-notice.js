@@ -29,6 +29,20 @@ function buildContactNotice({ fullName, email, phone, message } = {}, { mention 
   return lines.join('\n');
 }
 
+// The row saved to contact_messages. Only columns that table has: an unknown column makes the
+// whole insert fail (an `ip_address` field did exactly that, so no message was ever saved).
+// The visitor's IP address is deliberately not stored.
+function contactMessageRow({ fullName, email, phone, message } = {}, { userAgent, now = () => new Date() } = {}) {
+  return {
+    full_name: clip(fullName, 200),
+    email: clip(email, 200),
+    phone: clip(phone, 40) || null,
+    message: String(message ?? '').trim().slice(0, 5000),
+    user_agent: clip(userAgent, 300) || null,
+    created_at: now().toISOString(),
+  };
+}
+
 /** Resolves to 'sent', 'skipped' (no webhook configured) or 'failed'. Never throws. */
 async function sendContactNotice(fields, {
   webhookUrl = process.env.SLACK_WEBHOOK_URL,
@@ -59,4 +73,4 @@ async function sendContactNotice(fields, {
   }
 }
 
-module.exports = { buildContactNotice, sendContactNotice };
+module.exports = { buildContactNotice, sendContactNotice, contactMessageRow };

@@ -2,7 +2,7 @@ const { clientDB, adminDB } = require('../../config/db');
 const { sendWhatsAppWelcomeToPhone, sendWhatsAppWelcomeByUserId } = require('../../services/whatsapp.service');
 const { generateDailyMacroSummary, generateWeeklyMacroSummary } = require('../../services/svg.service');
 const { INGREDIENT_REPORT_TYPES } = require('../../utils/constants');
-const { sendContactNotice } = require('../../services/contact-notice');
+const { sendContactNotice, contactMessageRow } = require('../../services/contact-notice');
 
 async function submitWaitingList(req, res) {
   try {
@@ -85,23 +85,17 @@ async function markInvitationUsed(req, res) {
 
 async function submitContactForm(req, res) {
   try {
-    const { fullName, email, phone, message, timestamp } = req.body;
+    const { fullName, email, phone, message } = req.body;
     if (!fullName || !email || !message) return res.status(400).json({ error: 'Missing required fields', message: 'Full name, email, and message are required' });
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) return res.status(400).json({ error: 'Invalid email format', message: 'Please provide a valid email address' });
 
-    const ipAddress = req.ip || req.connection.remoteAddress || req.headers['x-forwarded-for'] || 'unknown';
-    const userAgent = req.headers['user-agent'] || 'unknown';
-
-    const { data, error } = await clientDB.from('contact_messages').insert([{
-      full_name: fullName, email, phone: phone || null, message,
-      ip_address: ipAddress, user_agent: userAgent,
-      created_at: timestamp || new Date().toISOString(),
-    }]).select();
+    const row = contactMessageRow({ fullName, email, phone, message }, { userAgent: req.headers['user-agent'] });
+    const { data, error } = await clientDB.from('contact_messages').insert([row]).select();
 
     if (error) {
-      console.error('Supabase error:', error);
+      console.error('Contact message was not saved:', error.code, error.message);
       return res.status(500).json({ error: 'Database error', message: 'Failed to save contact message' });
     }
 
