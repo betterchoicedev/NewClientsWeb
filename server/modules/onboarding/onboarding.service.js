@@ -1385,6 +1385,14 @@ async function validateCompanyPromo(userId, { code, companyId, productIds = [] }
   return { valid: false, error: 'Code is invalid or unavailable' };
 }
 
+// How long a free (bypass) code gives free access. Set per code on the dietitian site
+// (1-12 months); codes made before that setting give 1 month, as they always have.
+const MAX_FREE_MONTHS = 12;
+function bypassFreeMonths(entry) {
+  const months = Number(entry?.freeMonths);
+  return Number.isInteger(months) && months >= 1 && months <= MAX_FREE_MONTHS ? months : 1;
+}
+
 /** The company's active, unexpired free (bypass) code matching `normalized`, as a validation result. */
 function findBypassCode(company, config, normalized, selectedIds) {
   const entry = (config?.pricing?.bypassCodes || []).find(
@@ -1395,6 +1403,7 @@ function findBypassCode(company, config, normalized, selectedIds) {
   return {
     valid: true,
     type: 'bypass',
+    freeMonths: bypassFreeMonths(entry),
     code: normalized,
     companyId: company.id,
     companyName: company.name,
@@ -1421,7 +1430,7 @@ async function applyBypassPromo(userId, { code, companyId, productIds = [] }, { 
 
   const nowIso = new Date().toISOString();
   const expires = new Date();
-  expires.setMonth(expires.getMonth() + 1);
+  expires.setMonth(expires.getMonth() + (validation.freeMonths || 1));
   const entitlement = {
     subscription_type: 'free_tier',
     subscription_status: 'active',

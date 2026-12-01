@@ -73,3 +73,19 @@ test('expired, inactive and unknown free codes are rejected everywhere', async (
     assert.equal(result.valid, false, code);
   }
 });
+
+test('a free code gives the months set on it; older codes give 1 month', async () => {
+  const company = (code, freeMonths) => ({
+    id: `co-${code}`,
+    name: code,
+    config: { pricing: { bypassCodes: [{ code, active: true, expiresAt: null, ...(freeMonths !== undefined && { freeMonths }) }] } },
+  });
+  const rows = [company('TWOFREE', 2), company('OLDFREE'), company('TOOMANY', 40), company('HALF', 1.5), company('TEXT', '3')];
+  const db = { adminDB: fakeDb(rows), clientDB: null };
+  const months = async (code) => (await validateCompanyPromo('u1', { code, companyId: null }, db)).freeMonths;
+  assert.equal(await months('TWOFREE'), 2);
+  assert.equal(await months('OLDFREE'), 1);
+  assert.equal(await months('TOOMANY'), 1);
+  assert.equal(await months('HALF'), 1);
+  assert.equal(await months('TEXT'), 3);
+});
