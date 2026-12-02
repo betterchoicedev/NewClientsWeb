@@ -9,4 +9,7 @@ const router = Router();
 router.get( '/meal-plan/regenerations', requireAuth, ctrl.regenerationStatus);
 router.post('/meal-plan/regenerate',    requireAuth, ctrl.regenerate);
 
+// The app's onboarding asks for a first plan through here. The user_code comes from the session.
+router.post('/meal-plan/build',         requireAuth, ctrl.build);
+
 module.exports = router;

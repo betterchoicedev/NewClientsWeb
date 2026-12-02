@@ -13,6 +13,7 @@ const {
   formatPlanMealForPrompt,
 } = require('../utils/helpers');
 const { sortMealPlanMeals } = require('../utils/mealStructure');
+const { builderHeaders } = require('./meal-plan-builder');
 const { formatMacrosGramStrings, normalizeMealPlanForDb } = require('../utils/nutritionFormats');
 const { postChatCompletion, chatTarget } = require('./llmProvider');
 
@@ -738,7 +739,7 @@ async function createAndSaveOnboardingMealPlanForUser(userId, fallbackUserCode, 
     }
     const createRes = await fetchImpl(CREATE_MEAL_PLAN_API_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: builderHeaders(),
       body: JSON.stringify(builderBody),
     });
 

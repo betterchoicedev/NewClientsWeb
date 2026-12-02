@@ -1,5 +1,6 @@
 const { clientDB, adminDB } = require('../../config/db');
 const svc = require('../../services/meal-plan-regeneration');
+const builder = require('../../services/meal-plan-builder');
 
 // GET /api/meal-plan/regenerations → { used, limit, remaining, pending, last, allowed, reason }
 async function regenerationStatus(req, res) {
@@ -24,4 +25,7 @@ async function regenerate(req, res) {
   }
 }
 
-module.exports = { regenerationStatus, regenerate };
+// POST /api/meal-plan/build → the builder's own status and body ({ note, meals, totals } or { error, error_code })
+const build = builder.createBuildHandler();
+
+module.exports = { regenerationStatus, regenerate, build };
