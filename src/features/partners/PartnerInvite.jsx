@@ -4,7 +4,9 @@ import { useLanguage } from '../../context/LanguageContext';
 import { AuthShell } from '../../components/brand/AuthShell';
 import StoreBadges from '../../components/brand/StoreBadges';
 import { detectMobilePlatform } from '../../components/brand/storeLinks';
+import { useTheme } from '../../context/ThemeContext';
 import { primaryButton, secondaryButton } from '../../components/brand/ui';
+import { coachThemeVars } from './coachThemes';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://newclientsweb-615263253386.me-west1.run.app';
 const CODE_RE = /^[A-Z0-9-]{3,20}$/;
@@ -60,7 +62,8 @@ const copy = {
 
 /**
  * `/signup#c=CODE` opened in a browser: on a computer, or on a phone where the link did not
- * open the app. Shows who invited the visitor (name and company logo), the code to type after
+ * open the app. Shows who invited the visitor (photo, name, title and logo, in the coach's accent
+ * colour when they chose one), the code to type after
  * installing, and the way into the app. No signup form: accounts are created in the app.
  */
 export default function PartnerInvite({ hash, search }) {
@@ -69,12 +72,15 @@ export default function PartnerInvite({ hash, search }) {
   const code = inviteCodeFrom(hash, search);
   const [state, setState] = useState({ status: 'loading', invite: null });
   const [logoFailed, setLogoFailed] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const { isDarkMode } = useTheme();
   const isPhone = Boolean(detectMobilePlatform());
 
   useEffect(() => {
     let alive = true;
     setState({ status: 'loading', invite: null });
     setLogoFailed(false);
+    setPhotoFailed(false);
     fetch(`${API_URL}/api/invite-codes/${encodeURIComponent(code)}`, { headers: { Accept: 'application/json' } })
       .then(async (res) => {
         if (!alive) return;
@@ -105,11 +111,33 @@ export default function PartnerInvite({ hash, search }) {
   const invite = state.invite;
   const who = invite?.dietitian?.name || invite?.company?.name || '';
   const company = invite?.company?.name && invite.company.name !== who ? invite.company.name : '';
-  const logoUrl = !logoFailed && invite?.company?.logoUrl ? invite.company.logoUrl : null;
+  // The coach's own logo when they set one, otherwise their company's.
+  const logoSource = invite?.experience?.logoUrl || invite?.company?.logoUrl;
+  const logoUrl = !logoFailed && logoSource ? logoSource : null;
+  const photoUrl = !photoFailed && invite?.dietitian?.photoUrl ? invite.dietitian.photoUrl : null;
+  const jobTitle = invite?.dietitian?.title || '';
 
   return (
     <AuthShell key="invite" title={who ? c.title(who) : c.plainTitle} subtitle={isPhone ? c.phone : c.desktop}>
-      <div className="flex flex-col gap-5">
+      {/* The coach's accent applies inside this block only; the page frame keeps the site's colours. */}
+      <div className="flex flex-col gap-5" style={coachThemeVars(invite?.experience?.theme, isDarkMode)}>
+        {photoUrl || jobTitle ? (
+          <div className="flex items-center gap-3">
+            {photoUrl ? (
+              <img
+                src={photoUrl}
+                alt=""
+                className="h-16 w-16 shrink-0 rounded-full border-2 border-bc-accent object-cover"
+                onError={() => setPhotoFailed(true)}
+              />
+            ) : null}
+            <div className="min-w-0">
+              {invite?.dietitian?.name ? <p className="break-words text-[17px] font-bold text-bc-text">{invite.dietitian.name}</p> : null}
+              {jobTitle ? <p className="break-words text-[15px] font-semibold text-bc-muted">{jobTitle}</p> : null}
+            </div>
+          </div>
+        ) : null}
+
         {company || logoUrl ? (
           <div className="flex items-center gap-3">
             {logoUrl ? (
