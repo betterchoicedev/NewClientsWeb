@@ -1,0 +1,89 @@
+// Run: node --test server/tests/coachExperience.test.js
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { THEME_IDS, HEADER_STYLES, httpsUrl, toPublicExperience } = require('../services/coach-experience');
+const { findDietitianByCode, loadDietitianSettings, toPublicInvite, toPublicDietitian } = require('../services/dietitian-invite');
+
+const LOGO = 'https://cdn.example/coach-logo.png';
+const COMPANY_LOGO = 'https://cdn.example/company-logo.png';
+
+test('a coach with no saved look gets the defaults and the company logo', () => {
+  for (const settings of [null, {}, { experience: null }, { experience: {} }, { experience: [] }, { experience: 'x' }]) {
+    assert.deepEqual(toPublicExperience(settings, { fallbackLogoUrl: COMPANY_LOGO }), { theme: 'green', header: 'none', logoUrl: COMPANY_LOGO });
+  }
+  assert.deepEqual(toPublicExperience({}), { theme: 'green', header: 'none', logoUrl: null });
+});
+
+test('every known theme and header style passes through; anything else falls back', () => {
+  assert.deepEqual(THEME_IDS, ['green', 'teal', 'indigo', 'violet', 'plum', 'orchid', 'slate']);
+  for (const theme of THEME_IDS) assert.equal(toPublicExperience({ experience: { theme } }).theme, theme);
+  for (const header of HEADER_STYLES) assert.equal(toPublicExperience({ experience: { header } }).header, header);
+  for (const bad of ['amber', 'GREEN', '', 7, null, { id: 'teal' }, '#ff0000', 'teal;']) {
+    assert.equal(toPublicExperience({ experience: { theme: bad } }).theme, 'green');
+    assert.equal(toPublicExperience({ experience: { header: bad } }).header, 'none');
+  }
+});
+
+test("the coach's own logo wins over the company's, and only https links are served", () => {
+  assert.equal(toPublicExperience({ experience: { logo_url: LOGO } }, { fallbackLogoUrl: COMPANY_LOGO }).logoUrl, LOGO);
+  for (const bad of ['http://cdn.example/a.png', 'javascript:alert(1)', 'data:image/png;base64,AAAA', 'https://a b', `https://x/${'a'.repeat(600)}`, 5, null]) {
+    assert.equal(httpsUrl(bad), null);
+    assert.equal(toPublicExperience({ experience: { logo_url: bad } }, { fallbackLogoUrl: COMPANY_LOGO }).logoUrl, COMPANY_LOGO);
+  }
+  assert.equal(httpsUrl(`  ${LOGO} `), LOGO);
+});
+
+test('the invite and the "my dietitian" card both carry the look, and nothing else from the row', () => {
+  const settings = {
+    invite_code: 'DANA', display_name: 'Dana', title: null, photo_url: null, welcome_message: 'Hi',
+    experience: { theme: 'orchid', header: 'logo', logo_url: LOGO, internal_note: 'do not serve' },
+    experience_draft: { theme: 'slate' },
+  };
+  const args = { settings, profileName: 'Dana P', companyName: 'Gym', companyConfig: { ui: { branding: { logoUrl: COMPANY_LOGO } } } };
+  const look = { theme: 'orchid', header: 'logo', logoUrl: LOGO };
+  assert.deepEqual(toPublicInvite(args).experience, look);
+  assert.deepEqual(toPublicDietitian(args).experience, look);
+  assert.deepEqual(toPublicInvite(args).company, { name: 'Gym', logoUrl: COMPANY_LOGO }, 'the company logo is unchanged');
+  assert.equal(JSON.stringify(toPublicInvite(args)).includes('do not serve'), false);
+  assert.equal(JSON.stringify(toPublicDietitian(args)).includes('slate'), false, 'a draft is never served');
+});
+
+// A database where the look column has not been added yet: asking for it fails the way Postgres does.
+function dbWithoutLookColumn(row) {
+  const asked = [];
+  return {
+    asked,
+    from: () => ({
+      select: (columns) => ({
+        eq: () => ({
+          maybeSingle: async () => {
+            asked.push(columns);
+            if (/\bexperience\b/.test(columns)) return { data: null, error: { code: '42703', message: 'column dietitian_settings.experience does not exist' } };
+            return { data: { ...row }, error: null };
+          },
+        }),
+      }),
+    }),
+  };
+}
+
+test('settings still load when the look column is not in the database yet', async () => {
+  const row = { profile_id: 'p1', invite_code: 'DANA', display_name: 'Dana', is_active: true };
+  const db = dbWithoutLookColumn(row);
+  assert.deepEqual(await findDietitianByCode('dana', { adminDB: db }), row);
+  assert.deepEqual(await loadDietitianSettings('p1', { adminDB: db }), row);
+  assert.equal(db.asked.length, 4, 'each read tries with the column, then without');
+  assert.deepEqual(toPublicExperience(row), { theme: 'green', header: 'none', logoUrl: null });
+});
+
+test('any other database error still returns no settings', async () => {
+  const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: '57014', message: 'timeout' } }) }) }) }) };
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(await findDietitianByCode('DANA', { adminDB: db }), null);
+  } finally {
+    console.warn = warn;
+  }
+});

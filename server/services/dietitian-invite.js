@@ -9,6 +9,7 @@
 // preset replaces the company's pricing offer. Anything they did not set falls back to the company.
 
 const { MEMBERSHIP_PRODUCT_ID } = require('../utils/constants');
+const { httpsUrl, toPublicExperience } = require('./coach-experience');
 
 const INVITE_CODE_RE = /^[A-Z0-9-]{3,20}$/;
 const TRIAL_TYPES = new Set(['free_month', 'card_trial', 'none']);
@@ -43,15 +44,33 @@ async function selectOne(adminDB, table, columns, column, value) {
   return data || null;
 }
 
+function columnMissing(error) {
+  return String(error?.code || '') === '42703' || /column .* does not exist/i.test(String(error?.message || ''));
+}
+
+// A settings row with the coach's look. The look column is newer than the table, so when it
+// is not there yet the row is read without it and the defaults apply.
+async function selectSettings(adminDB, column, value) {
+  if (!adminDB || value == null) return null;
+  const run = (columns) => adminDB.from('dietitian_settings').select(columns).eq(column, value).maybeSingle();
+  let { data, error } = await run(`${SETTINGS_COLUMNS}, experience`);
+  if (error && columnMissing(error)) ({ data, error } = await run(SETTINGS_COLUMNS));
+  if (error) {
+    if (!tableMissing(error)) console.warn('dietitian_settings read failed', error.message);
+    return null;
+  }
+  return data || null;
+}
+
 async function loadDietitianSettings(profileId, { adminDB }) {
-  const row = await selectOne(adminDB, 'dietitian_settings', SETTINGS_COLUMNS, 'profile_id', profileId);
+  const row = await selectSettings(adminDB, 'profile_id', profileId);
   return row && row.is_active !== false ? row : null;
 }
 
 async function findDietitianByCode(rawCode, { adminDB }) {
   const code = normalizeInviteCode(rawCode);
   if (!code) return null;
-  const row = await selectOne(adminDB, 'dietitian_settings', SETTINGS_COLUMNS, 'invite_code', code);
+  const row = await selectSettings(adminDB, 'invite_code', code);
   return row && row.is_active !== false ? row : null;
 }
 
@@ -147,8 +166,7 @@ async function loadDietitian(providerId, { adminDB, stripe }) {
 }
 
 function companyLogoUrl(companyConfig) {
-  const url = companyConfig?.ui?.branding?.logoUrl;
-  return typeof url === 'string' && /^https:\/\//.test(url) ? url : null;
+  return httpsUrl(companyConfig?.ui?.branding?.logoUrl);
 }
 
 // The partner badge in the app ("with <logo> Home4sport"): the client's company, when it is a
@@ -178,13 +196,16 @@ function toPublicInvite({ settings, profileName, companyName, companyConfig }) {
       name: companyName || null,
       logoUrl: companyLogoUrl(companyConfig),
     },
+    experience: toPublicExperience(settings, { fallbackLogoUrl: companyLogoUrl(companyConfig) }),
   };
 }
 
 // The "My dietitian" card and the one-time welcome message.
 function toPublicDietitian({ settings, profileName, companyName, companyConfig }) {
+  const invite = toPublicInvite({ settings, profileName, companyName, companyConfig });
   return {
-    ...toPublicInvite({ settings, profileName, companyName, companyConfig }).dietitian,
+    ...invite.dietitian,
+    experience: invite.experience,
     welcomeMessage: settings?.welcome_message || null,
     companyName: companyName || null,
     companyLogoUrl: companyLogoUrl(companyConfig),
