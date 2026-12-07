@@ -9,7 +9,7 @@
 // preset replaces the company's pricing offer. Anything they did not set falls back to the company.
 
 const { MEMBERSHIP_PRODUCT_ID } = require('../utils/constants');
-const { httpsUrl, toPublicExperience } = require('./coach-experience');
+const { httpsUrl, toPublicExperience, toCoachContact, toSignature } = require('./coach-experience');
 
 const INVITE_CODE_RE = /^[A-Z0-9-]{3,20}$/;
 const TRIAL_TYPES = new Set(['free_month', 'card_trial', 'none']);
@@ -200,7 +200,8 @@ function toPublicInvite({ settings, profileName, companyName, companyConfig }) {
   };
 }
 
-// The "My dietitian" card and the one-time welcome message.
+// The "My dietitian" card and the one-time welcome message, for the coach's own signed-in
+// client. Contact details and the signature are here only, never on the public invite.
 function toPublicDietitian({ settings, profileName, companyName, companyConfig }) {
   const invite = toPublicInvite({ settings, profileName, companyName, companyConfig });
   return {
@@ -209,6 +210,8 @@ function toPublicDietitian({ settings, profileName, companyName, companyConfig }
     welcomeMessage: settings?.welcome_message || null,
     companyName: companyName || null,
     companyLogoUrl: companyLogoUrl(companyConfig),
+    contact: toCoachContact(settings),
+    signature: toSignature(settings, { fallbackName: profileName }),
   };
 }
 
