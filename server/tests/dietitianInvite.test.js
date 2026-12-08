@@ -232,6 +232,8 @@ test('my dietitian: card info with the welcome message, null without a dietitian
     welcomeMessage: 'Welcome!',
     companyName: "Elad's Gym",
     companyLogoUrl: 'https://cdn.example/logo.png',
+    contact: null,
+    signature: null,
   });
   assert.equal(await getMyDietitian('u1', claimDeps()), null, 'default manager has no settings row');
 

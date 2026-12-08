@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { THEME_IDS, HEADER_STYLES, httpsUrl, toPublicExperience } = require('../services/coach-experience');
+const { THEME_IDS, HEADER_STYLES, httpsUrl, toPublicExperience, toCoachContact, toSignature } = require('../services/coach-experience');
 const { findDietitianByCode, loadDietitianSettings, toPublicInvite, toPublicDietitian } = require('../services/dietitian-invite');
 
 const LOGO = 'https://cdn.example/coach-logo.png';
@@ -86,4 +86,40 @@ test('any other database error still returns no settings', async () => {
   } finally {
     console.warn = warn;
   }
+});
+
+// ── Voice (phase 2) ──────────────────────────────────────────────────────────
+
+test('contact details: only a well-formed number and an https link, else nothing', () => {
+  assert.equal(toCoachContact(null), null);
+  assert.equal(toCoachContact({ experience: { theme: 'teal' } }), null);
+  assert.deepEqual(toCoachContact({ experience: { whatsapp: '+972501234567' } }), { whatsapp: '+972501234567', bookingUrl: null });
+  assert.deepEqual(
+    toCoachContact({ experience: { whatsapp: '+972501234567', booking_url: 'https://cal.example/dana' } }),
+    { whatsapp: '+972501234567', bookingUrl: 'https://cal.example/dana' },
+  );
+  for (const bad of ['0501234567', '+0501234567', '+97250', 'wa.me/972501234567', 972501234567, null]) {
+    assert.equal(toCoachContact({ experience: { whatsapp: bad } }), null, String(bad));
+  }
+  assert.equal(toCoachContact({ experience: { booking_url: 'javascript:alert(1)' } }), null);
+});
+
+test('the signature is the coach name, only when the coach switched it on', () => {
+  assert.equal(toSignature({ display_name: 'Dana', experience: {} }), null);
+  assert.equal(toSignature({ display_name: 'Dana', experience: { sign: 'yes' } }), null);
+  assert.equal(toSignature({ display_name: ' Dana Levi ', experience: { sign: true } }), 'Dana Levi');
+  assert.equal(toSignature({ display_name: null, experience: { sign: true } }, { fallbackName: 'Dana P' }), 'Dana P');
+  assert.equal(toSignature({ display_name: '  ', experience: { sign: true } }), null);
+});
+
+test('the public invite never carries contact details or the signature', () => {
+  const settings = {
+    invite_code: 'DANA', display_name: 'Dana', experience: { theme: 'teal', whatsapp: '+972501234567', booking_url: 'https://cal.example/d', sign: true },
+  };
+  const invite = toPublicInvite({ settings, profileName: 'Dana', companyName: 'Clinic', companyConfig: null });
+  assert.equal(JSON.stringify(invite).includes('972501234567'), false);
+  assert.equal(JSON.stringify(invite).includes('cal.example'), false);
+  const mine = toPublicDietitian({ settings, profileName: 'Dana', companyName: 'Clinic', companyConfig: null });
+  assert.deepEqual(mine.contact, { whatsapp: '+972501234567', bookingUrl: 'https://cal.example/d' });
+  assert.equal(mine.signature, 'Dana');
 });
