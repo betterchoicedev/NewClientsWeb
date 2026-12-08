@@ -29,8 +29,8 @@ export function Pricing({ language }) {
           eyebrow={{ hebrew: 'מחיר', english: 'Price' }}
           title={{ hebrew: 'חודש עלינו.', english: 'A month on us.' }}
           sub={{
-            hebrew: 'מנסים את הכל, בלי כרטיס אשראי. בסוף החודש בוחרים מסלול.',
-            english: 'Try everything, no card needed. Pick a plan when the month ends.',
+            hebrew: 'מנסים את הכל חודש שלם. בוחרים מסלול בהתחלה, והחיוב הראשון רק בסוף החודש. אפשר לבטל לפני כן.',
+            english: 'Try everything for a month. Pick a plan to start; the first charge is only when the month ends. Cancel any time before.',
           }}
         />
         <div className="rounded-bc-card border border-bc-border bg-bc-canvas p-6 sm:p-8">

@@ -63,8 +63,49 @@ test('getUserPaywallFlow follows the switch for normal signups', async () => {
   assert.deepEqual(free, { flow: 'free_month', trialDays: 14, reminderDays: [7, 3, 1, 0] });
 
   const card = await getUserPaywallFlow('u1', { clientDB: fakeDB({ paywall_settings: switchOn('card_trial') }) });
-  assert.equal(card.flow, 'card_trial');
-  assert.equal(card.trialDays, require('../utils/constants').MEMBERSHIP_TRIAL_DAYS);
+  assert.deepEqual(card, { flow: 'card_trial', trialDays: 30, reminderDays: [] });
+});
+
+test('card first: the free days come from card_trial_days, one month when it is not set', async () => {
+  const row = (extra) => [{ id: 1, active_flow: 'card_trial', free_month_days: 30, ...extra }];
+  const flowFor = (extra) => getUserPaywallFlow('u1', { clientDB: fakeDB({ paywall_settings: row(extra) }) });
+
+  assert.equal((await flowFor({ card_trial_days: 14 })).trialDays, 14);
+  assert.equal((await flowFor({ card_trial_days: 0 })).trialDays, 0);
+  assert.equal((await flowFor({ card_trial_days: 9999 })).trialDays, 30);
+  assert.equal((await flowFor({ card_trial_days: null })).trialDays, 30);
+  assert.equal((await flowFor({})).trialDays, 30);
+});
+
+test('card first: company users without an offer of their own get the same free days', async () => {
+  const flow = await getUserPaywallFlow('u1', {
+    clientDB: fakeDB({ paywall_settings: [{ id: 1, active_flow: 'card_trial', card_trial_days: 30 }] }),
+    resolveUserCompany: async () => ({ companyId: 'c1' }),
+  });
+  assert.deepEqual(flow, { flow: 'card_trial', trialDays: 30, reminderDays: [] });
+});
+
+test('a preset free month follows the switch: a card trial when the card comes first', async () => {
+  const preset = { id: 'standard', trial_type: 'free_month', trial_days: 30 };
+  const flowFor = (activeFlow) =>
+    getUserPaywallFlow('u1', {
+      clientDB: fakeDB({ paywall_settings: switchOn(activeFlow) }),
+      resolveUserCompany: async () => ({ companyId: 'c1', dietitian: { preset } }),
+    });
+
+  assert.deepEqual(await flowFor('card_trial'), { flow: 'card_trial', trialDays: 30, reminderDays: [] });
+  assert.deepEqual(await flowFor('free_month'), { flow: 'free_month', trialDays: 30, reminderDays: [7, 3, 1, 0] });
+});
+
+test('preset trials set by the dietitian stay as they are under card first', async () => {
+  const flowFor = (preset) =>
+    getUserPaywallFlow('u1', {
+      clientDB: fakeDB({ paywall_settings: switchOn('card_trial') }),
+      resolveUserCompany: async () => ({ companyId: 'c1', dietitian: { preset } }),
+    });
+
+  assert.equal((await flowFor({ id: 'p', trial_type: 'card_trial', trial_days: 14 })).trialDays, 14);
+  assert.deepEqual(await flowFor({ id: 'p', trial_type: 'none', trial_days: 0 }), { flow: 'card_trial', trialDays: 0, reminderDays: [] });
 });
 
 test('company / invite-link users always get the card trial with their company pricing', async () => {
@@ -231,14 +272,18 @@ test('getStatus ends a free month whose date passed and reports trial_expired', 
 
 // ── checkout and prices for free-month users ──────────────────────────────────
 
-function loadBillingWith({ clientRow, company = null }) {
+function loadBillingWith({ clientRow, company = null, paywallSettings = [], subscriptions = [] }) {
   const created = [];
   const stripeStub = {
     checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; } } },
     customers: { list: async () => ({ data: [] }), create: async () => ({ id: 'cus_1' }), update: async () => ({}) },
     promotionCodes: { list: async () => ({ data: [] }) },
   };
-  const clientDB = fakeDB({ clients: [{ user_id: 'u1', ...clientRow }] });
+  const clientDB = fakeDB({
+    clients: [{ user_id: 'u1', ...clientRow }],
+    paywall_settings: paywallSettings,
+    stripe_subscriptions: subscriptions,
+  });
   const adminDB = fakeDB({ companies: [] });
   stubModule('config/stripe.js', stripeStub);
   stubModule('config/db.js', { clientDB, adminDB, supabaseAuth: clientDB });
@@ -286,10 +331,64 @@ test('checkout: paying after the free month ended charges right away', async () 
   assert.equal(sub.trial_period_days, undefined);
 });
 
-test('checkout: users not on the free month keep the normal Stripe trial', async () => {
+test('checkout: card first gives a first subscription one free month', async () => {
   const { ctrl, created } = loadBillingWith({ clientRow: { subscription_type: null } });
   await ctrl.createCheckoutSession(checkoutReq, fakeRes());
+  const sub = created[0].subscription_data;
+  assert.equal(sub.trial_period_days, 30);
+  assert.equal(created[0].payment_method_collection, 'always');
+  assert.equal(sub.metadata.returning_subscriber, undefined);
+});
+
+test('checkout: the free days follow card_trial_days', async () => {
+  const { ctrl, created } = loadBillingWith({
+    clientRow: { subscription_type: null },
+    paywallSettings: [{ id: 1, active_flow: 'card_trial', card_trial_days: 14 }],
+  });
+  await ctrl.createCheckoutSession(checkoutReq, fakeRes());
+  assert.equal(created[0].subscription_data.trial_period_days, 14);
+});
+
+test('checkout: while the no-card month is on, paying at once keeps the short trial', async () => {
+  const { ctrl, created } = loadBillingWith({
+    clientRow: { subscription_type: null },
+    paywallSettings: switchOn('free_month'),
+  });
+  await ctrl.createCheckoutSession(checkoutReq, fakeRes());
   assert.equal(created[0].subscription_data.trial_period_days, require('../utils/constants').MEMBERSHIP_TRIAL_DAYS);
+});
+
+test('checkout: someone who subscribed before gets no second free month', async () => {
+  const { ctrl, created } = loadBillingWith({
+    clientRow: { subscription_type: null },
+    subscriptions: [{ user_id: 'u1', stripe_subscription_id: 'sub_old', status: 'cancelled' }],
+  });
+  await ctrl.createCheckoutSession(checkoutReq, fakeRes());
+  const sub = created[0].subscription_data;
+  assert.equal(sub.trial_period_days, undefined);
+  assert.equal(sub.trial_end, undefined);
+  assert.equal(sub.metadata.returning_subscriber, 'true');
+
+  const res = fakeRes();
+  await ctrl.getMembershipPrices({ userId: 'u1' }, res);
+  assert.equal(res.body.trialDays, 0);
+});
+
+test('checkout: another user\'s old subscription does not take the free month away', async () => {
+  const { ctrl, created } = loadBillingWith({
+    clientRow: { subscription_type: null },
+    subscriptions: [{ user_id: 'someone-else', stripe_subscription_id: 'sub_old', status: 'cancelled' }],
+  });
+  await ctrl.createCheckoutSession(checkoutReq, fakeRes());
+  assert.equal(created[0].subscription_data.trial_period_days, 30);
+});
+
+test('membership-prices: card first shows one free month', async () => {
+  const { ctrl } = loadBillingWith({ clientRow: { subscription_type: null } });
+  const res = fakeRes();
+  await ctrl.getMembershipPrices({ userId: 'u1' }, res);
+  assert.equal(res.body.trialDays, 30);
+  assert.equal(res.body.monthlyDollars, 15);
 });
 
 test('membership-prices: free-month users see days until their first charge', async () => {

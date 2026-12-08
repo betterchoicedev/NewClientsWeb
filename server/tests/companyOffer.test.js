@@ -175,13 +175,13 @@ test('checkout: company user gets the company price, 30-day trial and offer meta
   assert.deepEqual(created[1].line_items, [{ price: 'price_volley_month', quantity: 1 }]);
 });
 
-test('checkout: users without a company offer keep global pricing and the 3-day trial', async () => {
+test('checkout: users without a company offer keep global pricing and get the free month', async () => {
   const { ctrl, created } = loadControllerWith({ company: { companyId: 'c2', companyName: 'Other', companyConfig: {} } });
   const res = fakeRes();
   await ctrl.createCheckoutSession(req({ plan: 'monthly' }), res);
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.deepEqual(created[0].line_items, [{ price: 'price_global_m', quantity: 1 }]);
-  assert.equal(created[0].subscription_data.trial_period_days, require('../utils/constants').MEMBERSHIP_TRIAL_DAYS);
+  assert.equal(created[0].subscription_data.trial_period_days, 30);
   assert.equal(created[0].subscription_data.metadata.offer_company_id, undefined);
 });
 

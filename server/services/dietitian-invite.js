@@ -107,17 +107,31 @@ async function ensurePresetPrices(preset, { adminDB, stripe }) {
 
 // The preset in the companies.config.pricing.offer shape (see services/company-offer.js), so
 // the paywall prices, the checkout allow-list and the Stripe metadata work unchanged.
-// The free month itself is the paywall flow (see paywall-flow.js), not a Stripe trial.
-function presetToOffer(preset) {
+// A preset "free month" follows the paywall switch (see paywall-flow.js): with a card it is
+// a Stripe trial of that length; with no card it is the paywall flow and not a Stripe trial.
+function presetToOffer(preset, { cardRequired = false } = {}) {
   return {
     active: true,
     monthlyPriceId: preset.monthly_price_id,
     yearlyPriceId: preset.yearly_price_id,
     monthlyDollars: Number(preset.monthly_dollars),
     yearlyDollars: Number(preset.yearly_dollars),
-    trialDays: preset.trial_type === 'card_trial' ? Number(preset.trial_days) || 0 : 0,
+    trialDays: presetCardTrialDays(preset, { cardRequired }),
     presetId: preset.id,
   };
+}
+
+// Length of a preset's free month.
+function presetFreeMonthDays(preset) {
+  const days = Number(preset.trial_days);
+  return Number.isInteger(days) && days > 0 && days <= 365 ? days : DEFAULT_FREE_MONTH_DAYS;
+}
+
+// Free days before the first charge when the preset's client pays by card.
+function presetCardTrialDays(preset, { cardRequired = false } = {}) {
+  if (preset.trial_type === 'card_trial') return Number(preset.trial_days) || 0;
+  if (preset.trial_type === 'free_month' && cardRequired) return presetFreeMonthDays(preset);
+  return 0;
 }
 
 function cleanSteps(steps) {
@@ -125,7 +139,7 @@ function cleanSteps(steps) {
 }
 
 // Company config with the dietitian's settings on top. Never mutates the input.
-function applyDietitianOverrides(companyConfig, dietitian) {
+function applyDietitianOverrides(companyConfig, dietitian, { cardRequired = false } = {}) {
   const base = companyConfig && typeof companyConfig === 'object' ? companyConfig : {};
   if (!dietitian) return base;
   const config = { ...base };
@@ -138,7 +152,7 @@ function applyDietitianOverrides(companyConfig, dietitian) {
   }
 
   if (dietitian.preset?.monthly_price_id && dietitian.preset?.yearly_price_id) {
-    config.pricing = { ...(base.pricing || {}), offer: presetToOffer(dietitian.preset) };
+    config.pricing = { ...(base.pricing || {}), offer: presetToOffer(dietitian.preset, { cardRequired }) };
   }
   return config;
 }
@@ -216,17 +230,12 @@ function toPublicDietitian({ settings, profileName, companyName, companyConfig }
 }
 
 // Paywall flow for a preset (see paywall-flow.js for the flow shape).
-function presetPaywallFlow(preset, { freeMonthFlow, cardTrialFlow, reminderDays }) {
-  if (preset.trial_type === 'free_month') {
-    const days = Number(preset.trial_days);
-    return {
-      flow: freeMonthFlow,
-      trialDays: Number.isInteger(days) && days > 0 && days <= 365 ? days : DEFAULT_FREE_MONTH_DAYS,
-      reminderDays,
-    };
+// cardRequired: the paywall switch says a free month needs a card.
+function presetPaywallFlow(preset, { freeMonthFlow, cardTrialFlow, reminderDays, cardRequired = false }) {
+  if (preset.trial_type === 'free_month' && !cardRequired) {
+    return { flow: freeMonthFlow, trialDays: presetFreeMonthDays(preset), reminderDays };
   }
-  const days = preset.trial_type === 'card_trial' ? Number(preset.trial_days) || 0 : 0;
-  return { flow: cardTrialFlow, trialDays: days, reminderDays: [] };
+  return { flow: cardTrialFlow, trialDays: presetCardTrialDays(preset, { cardRequired }), reminderDays: [] };
 }
 
 module.exports = {

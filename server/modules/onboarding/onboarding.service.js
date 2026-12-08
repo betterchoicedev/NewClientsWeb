@@ -10,6 +10,7 @@ const {
   FREE_MONTH_FLOW,
   TRIAL_EXPIRED_STATUS,
   getUserPaywallFlow,
+  isCardRequired,
   freeMonthState,
   freeMonthEntitlement,
   expireFreeMonthForUser,
@@ -1286,7 +1287,9 @@ async function resolveUserCompany(userId, { clientDB, adminDB }) {
 
   // The client's own dietitian adds questions and may replace the company's pricing.
   const dietitian = await loadDietitian(chatUser.provider_id, { adminDB });
-  const companyConfig = applyDietitianOverrides(parseCompanyConfig(company.config), dietitian);
+  // A preset "free month" is a card trial when the paywall switch asks for a card first.
+  const cardRequired = dietitian?.preset ? await isCardRequired(clientDB) : false;
+  const companyConfig = applyDietitianOverrides(parseCompanyConfig(company.config), dietitian, { cardRequired });
 
   return {
     companyId: company.id,
