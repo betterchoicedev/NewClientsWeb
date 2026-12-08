@@ -2,6 +2,7 @@ const { randomUUID } = require('crypto');
 const OpenAI = require('openai');
 const { openAIClientConfig, openAIParams } = require('../../services/llmProvider');
 const { clientDB, adminDB } = require('../../config/db');
+const { claimNumber } = require('../../services/phone-claim');
 const { parseTimeToFloat } = require('../../utils/helpers');
 const { formatCityLabelForQuery } = require('../../utils/cityDisplay');
 const { getMealRecommendationForCalories } = require('../../utils/mealStructure');
@@ -116,6 +117,10 @@ async function getOnboardingChatUserMealData(req, res) {
   }
 }
 
+// How a person whose number is already registered can go on: confirm it on WhatsApp, or,
+// while that is switched off, ask the team with one tap (services/phone-claim.js).
+const phoneClaimMode = () => (claimNumber() && adminDB ? 'whatsapp' : 'help');
+
 async function checkOnboardingPhone(req, res) {
   try {
     const { phone } = req.body;
@@ -124,7 +129,7 @@ async function checkOnboardingPhone(req, res) {
     if (!phone) return res.status(400).json({ error: 'phone is required' });
 
     const { data: clientData } = await clientDB.from('clients').select('phone, user_id').eq('phone', phone).maybeSingle();
-    if (clientData && clientData.user_id !== user_id) return res.json({ exists: true, table: 'clients' });
+    if (clientData && clientData.user_id !== user_id) return res.json({ exists: true, table: 'clients', claim: phoneClaimMode() });
 
     if (adminDB) {
       const { data: byPhone } = await adminDB.from('chat_users').select('phone_number, user_code').eq('phone_number', phone).maybeSingle();
@@ -132,7 +137,7 @@ async function checkOnboardingPhone(req, res) {
       const chatUserData = byPhone || byWA;
       if (chatUserData) {
         if (user_code && chatUserData.user_code === user_code) return res.json({ exists: false });
-        return res.json({ exists: true, table: 'chat_users' });
+        return res.json({ exists: true, table: 'chat_users', claim: phoneClaimMode() });
       }
     }
     res.json({ exists: false });
