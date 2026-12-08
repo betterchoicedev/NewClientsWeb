@@ -160,17 +160,33 @@ test('loadDietitian falls back to company pricing when Stripe fails', async () =
 // ── paywall flow per preset ───────────────────────────────────────────────────
 
 test('the dietitian preset decides the paywall flow, even outside BetterChoice', async () => {
-  const clientDB = fakeDB({ paywall_settings: [{ id: 1, active_flow: 'card_trial', free_month_days: 30 }] });
-  const flowFor = (preset) => getUserPaywallFlow('u1', {
-    clientDB,
+  const flowFor = (preset, activeFlow = 'free_month') => getUserPaywallFlow('u1', {
+    clientDB: fakeDB({ paywall_settings: [{ id: 1, active_flow: activeFlow, free_month_days: 30 }] }),
     resolveUserCompany: async () => ({ companyId: COMPANY, dietitian: preset ? { preset } : null }),
   });
 
   assert.deepEqual(await flowFor(presets()[0]), { flow: 'free_month', trialDays: 30, reminderDays: [7, 3, 1, 0] });
   assert.deepEqual(await flowFor(presets()[1]), { flow: 'card_trial', trialDays: 7, reminderDays: [] });
   assert.deepEqual(await flowFor(presets()[2]), { flow: 'card_trial', trialDays: 0, reminderDays: [] });
-  // No preset: company users keep today's card trial.
+  // No preset: company users always enter a card.
   assert.equal((await flowFor(null)).flow, 'card_trial');
+
+  // Card first: the preset's free month needs a card too; its other trials do not change.
+  assert.deepEqual(await flowFor(presets()[0], 'card_trial'), { flow: 'card_trial', trialDays: 30, reminderDays: [] });
+  assert.deepEqual(await flowFor(presets()[1], 'card_trial'), { flow: 'card_trial', trialDays: 7, reminderDays: [] });
+  assert.deepEqual(await flowFor(presets()[2], 'card_trial'), { flow: 'card_trial', trialDays: 0, reminderDays: [] });
+});
+
+test('card first: a preset free month becomes free days at checkout', () => {
+  const freeMonth = { ...presets()[0], monthly_price_id: 'price_a', yearly_price_id: 'price_b' };
+  assert.equal(presetToOffer(freeMonth).trialDays, 0);
+  assert.equal(presetToOffer(freeMonth, { cardRequired: true }).trialDays, 30);
+  assert.equal(presetToOffer({ ...freeMonth, trial_days: 0 }, { cardRequired: true }).trialDays, 30);
+
+  const company = { pricing: {} };
+  const dietitian = { settings: {}, preset: freeMonth };
+  assert.equal(applyDietitianOverrides(company, dietitian).pricing.offer.trialDays, 0);
+  assert.equal(applyDietitianOverrides(company, dietitian, { cardRequired: true }).pricing.offer.trialDays, 30);
 });
 
 // ── landing, signup, claim, my dietitian ──────────────────────────────────────

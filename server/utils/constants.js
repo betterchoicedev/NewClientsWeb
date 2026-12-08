@@ -3,7 +3,7 @@ const DIGITAL_ONLY_PRODUCT_ID = 'prod_TrcVkwBC0wmqKp';
 const DIGITAL_ONLY_PRICE_ID   = 'price_1SyHX0HIeYfvCylDZyb1Lb3L';
 const DIGITAL_ONLY_BASE_AMOUNT_USD = 48;
 
-// Flat membership. Checkout applies MEMBERSHIP_TRIAL_DAYS. New prices also
+// Flat membership. The free days at checkout come from the paywall switch (services/paywall-flow.js); MEMBERSHIP_TRIAL_DAYS is the short trial used only while the no-card free month is on. New prices also
 // store that trial so Stripe and the app stay on the same offer.
 const MEMBERSHIP_PRODUCT_ID = 'prod_VLgM5kLRoMPn33';
 const MEMBERSHIP_MONTHLY_PRICE_ID = 'price_1UPHYJHIeYfvCylDx4nX2gVS';

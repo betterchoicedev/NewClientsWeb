@@ -6,7 +6,6 @@ const {
   MEMBERSHIP_MONTHLY_PRICE_ID,
   MEMBERSHIP_YEARLY_PRICE_ID,
   MEMBERSHIP_PORTAL_CONFIGURATION_ID,
-  MEMBERSHIP_TRIAL_DAYS,
   BOI_EXCHANGE_RATES_URL,
 } = require('../../utils/constants');
 const { handleCheckoutCompleted, handleSubscriptionCreated } = require('../../services/stripe.service');
@@ -19,7 +18,7 @@ const {
   buildOfferProgress,
   getUserCompanyOffer,
 } = require('../../services/company-offer');
-const { isFreeMonthRow, freeMonthCheckoutTrialEnd } = require('../../services/paywall-flow');
+const { isFreeMonthRow, freeMonthCheckoutTrialEnd, defaultCardTrialDays } = require('../../services/paywall-flow');
 
 function loadUserCompanyOffer(userId) {
   const { resolveUserCompany } = require('../onboarding/onboarding.service');
@@ -39,6 +38,25 @@ async function loadFreeMonthRow(userId) {
   } catch (err) {
     console.warn('Could not load free month state', err.message);
     return null;
+  }
+}
+
+// True when the user already had a subscription or a card trial. The free days at
+// checkout are for a first subscription only: without this, cancelling before the first
+// charge and subscribing again would give another free month every time.
+async function hadSubscriptionBefore(userId) {
+  if (!userId) return false;
+  try {
+    const { data, error } = await clientDB
+      .from('stripe_subscriptions')
+      .select('stripe_subscription_id')
+      .eq('user_id', userId)
+      .limit(1);
+    if (error) throw error;
+    return (data || []).length > 0;
+  } catch (err) {
+    console.warn('Could not check for an earlier subscription', err.message);
+    return false;
   }
 }
 
@@ -214,7 +232,8 @@ async function createCheckoutSession(req, res) {
     let priceId = rawPriceId;
     let membershipPlan = null;
     let offer = null;
-    let trialDays = MEMBERSHIP_TRIAL_DAYS;
+    // Free days for a user with no offer of their own: the paywall switch (one month by default).
+    let trialDays = await defaultCardTrialDays(clientDB);
     let offerMeta = null;
 
     // A user whose company has its own offer gets the company prices instead of the
@@ -349,6 +368,16 @@ async function createCheckoutSession(req, res) {
     // A free-month user already had their trial: no Stripe trial on top of it. If they
     // pay before the free month ends, the first charge waits for its last day.
     const freeMonthRow = membershipPlan ? await loadFreeMonthRow(userId) : null;
+    // The free days are for a first subscription; someone coming back is charged at once.
+    const returning = membershipPlan && !freeMonthRow && trialDays > 0 ? await hadSubscriptionBefore(userId) : false;
+    if (returning) {
+      trialDays = 0;
+      boundMeta.returning_subscriber = 'true';
+      // The earned-free-month reward extends the first trial; there is none here.
+      delete boundMeta.offer_active_days_needed;
+      delete boundMeta.offer_window_days;
+      delete boundMeta.offer_extra_days;
+    }
     if (mode === 'subscription') {
       sessionConfig.subscription_data = { metadata: boundMeta };
       const freeMonthTrialEnd = freeMonthRow ? freeMonthCheckoutTrialEnd(freeMonthRow) : null;
@@ -658,15 +687,23 @@ async function getMembershipPrices(req, res) {
     const freeMonthRow = await loadFreeMonthRow(req.userId);
     // Free-month users see when they would be charged, not another trial.
     const freeMonthOverride = freeMonthRow ? { trialDays: freeMonthTrialDays(freeMonthRow), earnedFreeMonth: null } : {};
+    // Someone who subscribed before sees a charge today, the same as checkout will do.
+    const returningOverride =
+      !freeMonthRow && (await hadSubscriptionBefore(req.userId)) ? { trialDays: 0, earnedFreeMonth: null } : {};
     if (companyOffer) {
-      return res.json({ ...toPublicCompanyOffer(companyOffer.offer, companyOffer.companyName), ...freeMonthOverride });
+      return res.json({
+        ...toPublicCompanyOffer(companyOffer.offer, companyOffer.companyName),
+        ...returningOverride,
+        ...freeMonthOverride,
+      });
     }
     const offer = await getMembershipOffer();
     res.json({
       ...toPublicOffer(offer),
-      trialDays: MEMBERSHIP_TRIAL_DAYS,
+      trialDays: await defaultCardTrialDays(clientDB),
       earnedFreeMonth: null,
       companyName: null,
+      ...returningOverride,
       ...freeMonthOverride,
     });
   } catch (error) {

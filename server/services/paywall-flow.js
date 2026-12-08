@@ -1,12 +1,17 @@
-// Payment flow for normal signups, switched from Supabase (public.paywall_settings):
+// Payment step of onboarding. One switch in Supabase (public.paywall_settings) says
+// whether a free month needs a card:
 //
-//   free_month  free month with no card; the app locks when it ends until they pay
-//   card_trial  today's flow: card at checkout, short Stripe trial, then auto-charge
+//   card_trial  card first: the client enters a card at checkout, the first
+//               card_trial_days days are free (30 = one month), then the card is charged
+//   free_month  no card: one tap starts the free month; the app locks when it ends
+//               until they pay
 //
-// Users whose dietitian picked a plan preset get that preset's trial (free month,
-// card trial or none). Other company / invite-link users always get card_trial,
-// which uses their company's pricing. Normal signups are put under the BetterChoice
-// company, so that company counts as no company. See sql/paywall_flows.sql.
+// The switch covers everyone. A client whose dietitian picked a plan preset gets that
+// preset's prices and trial; a preset "free month" follows the switch too (with a card
+// when the switch says card first). Other company / invite-link users always enter a
+// card; without an offer of their own they get the same free days as everyone else.
+// Normal signups are put under the BetterChoice company, so that company counts as no
+// company. See sql/paywall_flows.sql and sql/paywall_card_first.sql.
 
 const { MEMBERSHIP_TRIAL_DAYS, BETTERCHOICE_COMPANY_ID } = require('../utils/constants');
 const { presetPaywallFlow } = require('./dietitian-invite');
@@ -14,6 +19,8 @@ const { presetPaywallFlow } = require('./dietitian-invite');
 const FREE_MONTH_FLOW = 'free_month';
 const CARD_TRIAL_FLOW = 'card_trial';
 const DEFAULT_FREE_MONTH_DAYS = 30;
+// Free days before the first charge when the card comes first: one month.
+const DEFAULT_CARD_FREE_DAYS = 30;
 // Days left on which the app shows the countdown and sends reminders.
 const REMINDER_DAYS = [7, 3, 1, 0];
 
@@ -25,7 +32,11 @@ const TRIAL_EXPIRED_STATUS = 'trial_expired';
 const MIN_CHECKOUT_TRIAL_MS = 48 * 3600 * 1000;
 const DAY_MS = 86_400_000;
 
-const CARD_TRIAL = Object.freeze({ flow: CARD_TRIAL_FLOW, trialDays: MEMBERSHIP_TRIAL_DAYS, reminderDays: [] });
+const CARD_FIRST = Object.freeze({
+  cardRequired: true,
+  freeMonthDays: DEFAULT_FREE_MONTH_DAYS,
+  cardTrialDays: DEFAULT_CARD_FREE_DAYS,
+});
 
 function tableMissing(error) {
   if (!error) return false;
@@ -34,28 +45,67 @@ function tableMissing(error) {
   return code === 'PGRST205' || code === '42P01' || /does not exist|schema cache/i.test(message);
 }
 
-// The switch. Falls back to today's card trial until the table exists.
-async function readPaywallSettings(clientDB) {
-  const { data, error } = await clientDB
-    .from('paywall_settings')
-    .select('active_flow, free_month_days')
-    .eq('id', 1)
-    .maybeSingle();
-  if (error && !tableMissing(error)) console.warn('paywall_settings read failed', error.message);
-  if (error || !data || data.active_flow !== FREE_MONTH_FLOW) return CARD_TRIAL;
+function daysBetween(value, min, max) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
 
-  const days = Number(data.free_month_days);
+// The switch as stored. When it cannot be read: card first, one month free.
+async function readPaywallSwitch(clientDB) {
+  if (!clientDB) return CARD_FIRST;
+  // card_trial_days is newer than the table, so every column is read: a table without it still works.
+  const { data, error } = await clientDB.from('paywall_settings').select('*').eq('id', 1).maybeSingle();
+  if (error && !tableMissing(error)) console.warn('paywall_settings read failed', error.message);
+  if (error || !data) return CARD_FIRST;
+
+  const noCard = data.active_flow === FREE_MONTH_FLOW;
   return {
-    flow: FREE_MONTH_FLOW,
-    trialDays: Number.isInteger(days) && days > 0 && days <= 365 ? days : DEFAULT_FREE_MONTH_DAYS,
-    reminderDays: REMINDER_DAYS,
+    cardRequired: !noCard,
+    freeMonthDays: daysBetween(data.free_month_days, 1, 365) ?? DEFAULT_FREE_MONTH_DAYS,
+    // While the no-card month is on, a client who prefers to pay at once keeps the short trial.
+    cardTrialDays:
+      daysBetween(data.card_trial_days, 0, 365) ?? (noCard ? MEMBERSHIP_TRIAL_DAYS : DEFAULT_CARD_FREE_DAYS),
   };
+}
+
+const cardFlow = (trialDays) => ({ flow: CARD_TRIAL_FLOW, trialDays, reminderDays: [] });
+
+function switchFlow(settings) {
+  if (settings.cardRequired) return cardFlow(settings.cardTrialDays);
+  return { flow: FREE_MONTH_FLOW, trialDays: settings.freeMonthDays, reminderDays: REMINDER_DAYS };
+}
+
+// The flow of a normal signup.
+async function readPaywallSettings(clientDB) {
+  return switchFlow(await readPaywallSwitch(clientDB));
+}
+
+// True when a free month needs a card. Never throws.
+async function isCardRequired(clientDB) {
+  try {
+    return (await readPaywallSwitch(clientDB)).cardRequired;
+  } catch (err) {
+    console.warn('Could not read the paywall switch, asking for a card', err.message);
+    return true;
+  }
+}
+
+// Free days at checkout for a user with no offer of their own. Never throws.
+async function defaultCardTrialDays(clientDB) {
+  try {
+    return (await readPaywallSwitch(clientDB)).cardTrialDays;
+  } catch (err) {
+    console.warn('Could not read the paywall switch, using one free month', err.message);
+    return DEFAULT_CARD_FREE_DAYS;
+  }
 }
 
 // The flow this user sees on the payment step.
 async function getUserPaywallFlow(userId, { clientDB, adminDB, resolveUserCompany } = {}) {
-  if (!userId || !clientDB) return CARD_TRIAL;
+  if (!userId || !clientDB) return cardFlow(DEFAULT_CARD_FREE_DAYS);
   try {
+    const settings = await readPaywallSwitch(clientDB);
     if (typeof resolveUserCompany === 'function') {
       const company = await resolveUserCompany(userId, { clientDB, adminDB });
       const preset = company?.dietitian?.preset;
@@ -64,14 +114,17 @@ async function getUserPaywallFlow(userId, { clientDB, adminDB, resolveUserCompan
           freeMonthFlow: FREE_MONTH_FLOW,
           cardTrialFlow: CARD_TRIAL_FLOW,
           reminderDays: REMINDER_DAYS,
+          cardRequired: settings.cardRequired,
         });
       }
-      if (company?.companyId && String(company.companyId) !== BETTERCHOICE_COMPANY_ID) return CARD_TRIAL;
+      if (company?.companyId && String(company.companyId) !== BETTERCHOICE_COMPANY_ID) {
+        return cardFlow(settings.cardTrialDays);
+      }
     }
-    return await readPaywallSettings(clientDB);
+    return switchFlow(settings);
   } catch (err) {
-    console.warn('getUserPaywallFlow failed, using card trial', err.message);
-    return CARD_TRIAL;
+    console.warn('getUserPaywallFlow failed, asking for a card', err.message);
+    return cardFlow(DEFAULT_CARD_FREE_DAYS);
   }
 }
 
@@ -207,7 +260,10 @@ module.exports = {
   CARD_TRIAL_FLOW,
   FREE_MONTH_SUBSCRIPTION_TYPE,
   TRIAL_EXPIRED_STATUS,
+  DEFAULT_CARD_FREE_DAYS,
   readPaywallSettings,
+  isCardRequired,
+  defaultCardTrialDays,
   getUserPaywallFlow,
   isFreeMonthRow,
   freeMonthState,
