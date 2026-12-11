@@ -3,11 +3,27 @@
 // The coach edits it in the dietitian portal; this API only reads it and hands the app and
 // the website a small, validated object. Unknown or missing values fall back to the defaults,
 // so a client always gets a usable look. A coach who never saved one changes nothing: the
-// default accent and no coach header.
+// default colours and no coach header.
+//
+// A look's colours are a combo: a main colour (`theme`) and the app's background family
+// (`surface`). Each main colour is offered only with the backgrounds that go with it; the same
+// ids and pairs are known to the portal and the app.
 
 const THEME_IDS = ['green', 'teal', 'indigo', 'violet', 'plum', 'orchid', 'slate'];
+const SURFACE_IDS = ['forest', 'graphite', 'midnight', 'lagoon', 'aubergine', 'wine', 'cocoa'];
+// The backgrounds offered with each main colour, best match first.
+const COLOUR_PAIRS = {
+  green: ['forest', 'graphite', 'midnight', 'cocoa'],
+  teal: ['lagoon', 'graphite', 'midnight', 'forest'],
+  indigo: ['midnight', 'graphite', 'aubergine', 'forest'],
+  violet: ['aubergine', 'midnight', 'graphite', 'forest'],
+  plum: ['aubergine', 'wine', 'graphite', 'forest'],
+  orchid: ['wine', 'aubergine', 'graphite', 'forest'],
+  slate: ['graphite', 'midnight', 'lagoon', 'cocoa', 'forest'],
+};
 const HEADER_STYLES = ['photo', 'logo', 'none'];
 const DEFAULT_THEME = 'green';
+const DEFAULT_SURFACE = 'forest';
 const DEFAULT_HEADER = 'none';
 const MAX_URL_LENGTH = 500;
 
@@ -21,11 +37,19 @@ function plainObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-// { theme, header, logoUrl } for a settings row. The coach's own logo wins over the company's.
+// The background to serve with this main colour: the saved one when the pair is offered,
+// otherwise the default (also for looks saved before backgrounds existed).
+function surfaceFor(theme, surface) {
+  return typeof surface === 'string' && COLOUR_PAIRS[theme].includes(surface) ? surface : DEFAULT_SURFACE;
+}
+
+// { theme, surface, header, logoUrl } for a settings row. The coach's own logo wins over the company's.
 function toPublicExperience(settings, { fallbackLogoUrl = null } = {}) {
   const raw = plainObject(settings?.experience);
+  const theme = THEME_IDS.includes(raw.theme) ? raw.theme : DEFAULT_THEME;
   return {
-    theme: THEME_IDS.includes(raw.theme) ? raw.theme : DEFAULT_THEME,
+    theme,
+    surface: surfaceFor(theme, raw.surface),
     header: HEADER_STYLES.includes(raw.header) ? raw.header : DEFAULT_HEADER,
     logoUrl: httpsUrl(raw.logo_url) || fallbackLogoUrl || null,
   };
@@ -55,5 +79,6 @@ function toSignature(settings, { fallbackName = null } = {}) {
 }
 
 module.exports = {
-  THEME_IDS, HEADER_STYLES, DEFAULT_THEME, DEFAULT_HEADER, httpsUrl, toPublicExperience, toCoachContact, toSignature,
+  THEME_IDS, SURFACE_IDS, COLOUR_PAIRS, HEADER_STYLES, DEFAULT_THEME, DEFAULT_SURFACE, DEFAULT_HEADER,
+  httpsUrl, surfaceFor, toPublicExperience, toCoachContact, toSignature,
 };

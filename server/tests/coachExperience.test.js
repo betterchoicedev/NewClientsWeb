@@ -2,7 +2,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { THEME_IDS, HEADER_STYLES, httpsUrl, toPublicExperience, toCoachContact, toSignature } = require('../services/coach-experience');
+const {
+  THEME_IDS, SURFACE_IDS, COLOUR_PAIRS, HEADER_STYLES, httpsUrl, toPublicExperience, toCoachContact, toSignature,
+} = require('../services/coach-experience');
 const { findDietitianByCode, loadDietitianSettings, toPublicInvite, toPublicDietitian } = require('../services/dietitian-invite');
 
 const LOGO = 'https://cdn.example/coach-logo.png';
@@ -10,9 +12,36 @@ const COMPANY_LOGO = 'https://cdn.example/company-logo.png';
 
 test('a coach with no saved look gets the defaults and the company logo', () => {
   for (const settings of [null, {}, { experience: null }, { experience: {} }, { experience: [] }, { experience: 'x' }]) {
-    assert.deepEqual(toPublicExperience(settings, { fallbackLogoUrl: COMPANY_LOGO }), { theme: 'green', header: 'none', logoUrl: COMPANY_LOGO });
+    assert.deepEqual(toPublicExperience(settings, { fallbackLogoUrl: COMPANY_LOGO }), { theme: 'green', surface: 'forest', header: 'none', logoUrl: COMPANY_LOGO });
   }
-  assert.deepEqual(toPublicExperience({}), { theme: 'green', header: 'none', logoUrl: null });
+  assert.deepEqual(toPublicExperience({}), { theme: 'green', surface: 'forest', header: 'none', logoUrl: null });
+});
+
+test('a background is served only with a main colour it is offered with', () => {
+  assert.deepEqual(SURFACE_IDS, ['forest', 'graphite', 'midnight', 'lagoon', 'aubergine', 'wine', 'cocoa']);
+  assert.deepEqual(Object.keys(COLOUR_PAIRS), THEME_IDS);
+  let pairs = 0;
+  for (const theme of THEME_IDS) {
+    const offered = COLOUR_PAIRS[theme];
+    pairs += offered.length;
+    assert.equal(new Set(offered).size, offered.length);
+    assert.ok(offered.includes('forest'), 'the default background goes with every main colour');
+    for (const surface of SURFACE_IDS) {
+      const served = toPublicExperience({ experience: { theme, surface } }).surface;
+      assert.equal(served, offered.includes(surface) ? surface : 'forest', theme + ' + ' + surface);
+    }
+  }
+  assert.equal(pairs, 29);
+  // A look saved before backgrounds existed, and anything that is not a known id.
+  assert.equal(toPublicExperience({ experience: { theme: 'plum' } }).surface, 'forest');
+  for (const bad of ['navy', 'WINE', '', 7, null, ['wine'], { id: 'wine' }, 'toString', '__proto__']) {
+    assert.equal(toPublicExperience({ experience: { theme: 'plum', surface: bad } }).surface, 'forest');
+  }
+  // An unknown main colour falls back first; the background then has to go with the default.
+  assert.deepEqual(
+    toPublicExperience({ experience: { theme: 'amber', surface: 'wine' } }),
+    { theme: 'green', surface: 'forest', header: 'none', logoUrl: null },
+  );
 });
 
 test('every known theme and header style passes through; anything else falls back', () => {
@@ -37,11 +66,11 @@ test("the coach's own logo wins over the company's, and only https links are ser
 test('the invite and the "my dietitian" card both carry the look, and nothing else from the row', () => {
   const settings = {
     invite_code: 'DANA', display_name: 'Dana', title: null, photo_url: null, welcome_message: 'Hi',
-    experience: { theme: 'orchid', header: 'logo', logo_url: LOGO, internal_note: 'do not serve' },
+    experience: { theme: 'orchid', surface: 'wine', header: 'logo', logo_url: LOGO, internal_note: 'do not serve' },
     experience_draft: { theme: 'slate' },
   };
   const args = { settings, profileName: 'Dana P', companyName: 'Gym', companyConfig: { ui: { branding: { logoUrl: COMPANY_LOGO } } } };
-  const look = { theme: 'orchid', header: 'logo', logoUrl: LOGO };
+  const look = { theme: 'orchid', surface: 'wine', header: 'logo', logoUrl: LOGO };
   assert.deepEqual(toPublicInvite(args).experience, look);
   assert.deepEqual(toPublicDietitian(args).experience, look);
   assert.deepEqual(toPublicInvite(args).company, { name: 'Gym', logoUrl: COMPANY_LOGO }, 'the company logo is unchanged');
@@ -74,7 +103,7 @@ test('settings still load when the look column is not in the database yet', asyn
   assert.deepEqual(await findDietitianByCode('dana', { adminDB: db }), row);
   assert.deepEqual(await loadDietitianSettings('p1', { adminDB: db }), row);
   assert.equal(db.asked.length, 4, 'each read tries with the column, then without');
-  assert.deepEqual(toPublicExperience(row), { theme: 'green', header: 'none', logoUrl: null });
+  assert.deepEqual(toPublicExperience(row), { theme: 'green', surface: 'forest', header: 'none', logoUrl: null });
 });
 
 test('any other database error still returns no settings', async () => {

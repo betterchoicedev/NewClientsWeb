@@ -197,7 +197,7 @@ test('lookupInvite returns landing info without prices; unknown codes return nul
     code: 'DANA',
     dietitian: { name: 'Dana Cohen', title: 'Clinical Dietitian', photoUrl: 'https://cdn.example/dana.jpg' },
     company: { name: "Elad's Gym", logoUrl: 'https://cdn.example/logo.png' },
-    experience: { theme: 'green', header: 'none', logoUrl: 'https://cdn.example/logo.png' },
+    experience: { theme: 'green', surface: 'forest', header: 'none', logoUrl: 'https://cdn.example/logo.png' },
   });
   assert.equal(await lookupInvite('NOPE', { adminDB: chatDB() }), null);
   assert.equal(await lookupInvite('DANA', { adminDB: chatDB({ settingsActive: false }) }), null);
@@ -244,7 +244,7 @@ test('my dietitian: card info with the welcome message, null without a dietitian
     name: 'Dana Cohen',
     title: 'Clinical Dietitian',
     photoUrl: 'https://cdn.example/dana.jpg',
-    experience: { theme: 'green', header: 'none', logoUrl: 'https://cdn.example/logo.png' },
+    experience: { theme: 'green', surface: 'forest', header: 'none', logoUrl: 'https://cdn.example/logo.png' },
     welcomeMessage: 'Welcome!',
     companyName: "Elad's Gym",
     companyLogoUrl: 'https://cdn.example/logo.png',
