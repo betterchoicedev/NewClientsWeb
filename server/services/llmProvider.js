@@ -193,12 +193,34 @@ async function createChatWithFallback({ ai, params, label = 'AI', env = process.
     if (!azure || !isProviderFailure(error)) throw error;
     const reason = error?.status || error?.message || error;
     console.warn(`[AI] ${label}: ${ai.provider} failed (${reason}); retrying once on Azure OpenAI`);
-    return build(azure.options).chat.completions.create({ ...params, model: azure.model });
+    try {
+      const response = await build(azure.options).chat.completions.create(azureChatParams(params, azure.model));
+      console.log(`[AI] ${label}: Azure OpenAI fallback answered`);
+      return response;
+    } catch (azureError) {
+      console.error(`[AI] ${label}: Azure OpenAI fallback failed too (${azureError?.status || azureError?.message})`);
+      throw azureError;
+    }
   }
+}
+
+/**
+ * The request in the shape the Clients API's other Azure deployment calls use
+ * (api-version 2024-08-01-preview: max_tokens, no reasoning_effort).
+ */
+function azureChatParams(params, model) {
+  const out = { ...params, model };
+  delete out.reasoning_effort;
+  if (out.max_completion_tokens != null) {
+    if (out.max_tokens == null) out.max_tokens = out.max_completion_tokens;
+    delete out.max_completion_tokens;
+  }
+  return out;
 }
 
 module.exports = {
   azureFallbackConfig,
+  azureChatParams,
   isProviderFailure,
   createChatWithFallback,
   providerFor,

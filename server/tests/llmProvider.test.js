@@ -244,3 +244,23 @@ test('when Azure fails too, its error is what the caller sees', async () => {
   const { makeClient } = fakeClients({ proxy: httpError(401, 'proxy down'), azure: httpError(503, 'azure down') });
   await assert.rejects(createChatWithFallback({ ai: proxyAi, params: { messages: [] }, env: AZURE_ENV, makeClient }), /azure down/);
 });
+
+test('classifyActivity shape: Azure gets max_tokens and no reasoning_effort', async () => {
+  const { calls, makeClient } = fakeClients({ proxy: httpError(401, 'proxy down'), azure: { choices: [] } });
+  const params = {
+    model: 'gpt-4o-mini',
+    messages: [{ role: 'user', content: 'desk job, gym twice a week' }],
+    response_format: { type: 'json_schema', json_schema: { name: 'x', schema: {} } },
+    temperature: 1,
+    max_completion_tokens: 200,
+    reasoning_effort: 'low',
+  };
+  await createChatWithFallback({ ai: proxyAi, params, env: AZURE_ENV, makeClient });
+  const sent = calls[1].params;
+  assert.equal(sent.model, 'dep1');
+  assert.equal(sent.max_tokens, 200);
+  assert.equal('max_completion_tokens' in sent, false);
+  assert.equal('reasoning_effort' in sent, false);
+  assert.deepEqual(sent.response_format, params.response_format);
+  assert.equal(params.max_completion_tokens, 200, 'caller params are not changed');
+});
