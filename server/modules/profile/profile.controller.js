@@ -1,6 +1,5 @@
 const { randomUUID } = require('crypto');
-const OpenAI = require('openai');
-const { openAIClientConfig, openAIParams } = require('../../services/llmProvider');
+const { openAIClientConfig, createChatWithFallback } = require('../../services/llmProvider');
 const { clientDB, adminDB } = require('../../config/db');
 const { claimNumber } = require('../../services/phone-claim');
 const { parseTimeToFloat } = require('../../utils/helpers');
@@ -228,7 +227,6 @@ async function autoGenerateMeals(req, res) {
 
     if (!ai) return res.status(500).json({ error: 'AI key is not configured on the server' });
 
-    const client = new OpenAI(ai.options);
     const model = ai.model;
 
     const isHe = language === 'he' || language === 'hebrew';
@@ -289,11 +287,11 @@ ${preferredMealCount ? `- User already picked ${preferredMealCount} meals — pr
     ];
 
     // Prefer simple json_object — nested strict json_schema often returns empty content via BetterProxy.
-    let content = await callMealStructureLlm(client, model, messages, { type: 'json_object' }, ai);
+    let content = await callMealStructureLlm(model, messages, { type: 'json_object' }, ai);
 
     if (!content) {
       console.warn('[autoGenerateMeals] json_object empty — retrying without response_format');
-      content = await callMealStructureLlm(client, model, messages, null, ai);
+      content = await callMealStructureLlm(model, messages, null, ai);
     }
 
     if (!content) {
@@ -324,7 +322,7 @@ ${preferredMealCount ? `- User already picked ${preferredMealCount} meals — pr
   }
 }
 
-async function callMealStructureLlm(client, model, messages, responseFormat, ai = null) {
+async function callMealStructureLlm(model, messages, responseFormat, ai) {
   const params = {
     model,
     messages,
@@ -333,7 +331,7 @@ async function callMealStructureLlm(client, model, messages, responseFormat, ai 
   };
   if (responseFormat) params.response_format = responseFormat;
 
-  const response = await client.chat.completions.create(ai ? openAIParams(ai, params) : params);
+  const response = await createChatWithFallback({ ai, params, label: 'autoGenerateMeals' });
   const choice = response.choices?.[0];
   const message = choice?.message;
   const content = typeof message?.content === 'string' ? message.content.trim() : '';
@@ -406,7 +404,6 @@ async function classifyActivity(req, res) {
 
     if (!ai) return res.status(500).json({ error: 'CLASSIFY_ACTIVITY_KEY is not configured on the server' });
 
-    const client = new OpenAI(ai.options);
     const model = ai.model;
 
     const systemPrompt = `You are an expert fitness and nutrition routing AI. Assign the Harris-Benedict activity level from the user's description of their job(s) AND intentional exercise.
@@ -441,7 +438,7 @@ Mandatory mappings (do not override):
 
 In reasoning, cite which rule and job segment drove the level. If you considered "moderate" but a physical job was mentioned, explain why "very" was chosen instead.`;
 
-    const response = await client.chat.completions.create(openAIParams(ai, {
+    const response = await createChatWithFallback({ ai, label: 'classifyActivity', params: {
       model,
       messages: [
         { role: 'system', content: systemPrompt },
@@ -465,7 +462,7 @@ In reasoning, cite which rule and job segment drove the level. If you considered
       },
       temperature: 1,
       max_completion_tokens: 200,
-    }));
+    } });
 
     const content = response.choices?.[0]?.message?.content;
     if (!content) return res.status(502).json({ error: 'Empty response from AI' });

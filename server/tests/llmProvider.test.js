@@ -167,3 +167,100 @@ test('food vision call: DEEPSEEK_* by default, BetterProxy when switched', async
     }
   }
 });
+
+// ── Fallback to Azure OpenAI ──────────────────────────────────────────────────
+
+const { azureFallbackConfig, isProviderFailure, createChatWithFallback } = require('../services/llmProvider');
+
+const AZURE_ENV = {
+  AZURE_OPENAI_API_BASE: 'https://example.cognitiveservices.azure.com/',
+  AZURE_OPENAI_API_KEY: 'azure-test-key',
+  AZURE_OPENAI_DEPLOYMENT: 'dep1',
+};
+
+function fakeClients(behaviour) {
+  const calls = [];
+  const makeClient = (options) => ({
+    chat: {
+      completions: {
+        create: async (params) => {
+          const who = options.baseURL.includes('azure') ? 'azure' : 'proxy';
+          calls.push({ who, params, options });
+          const result = behaviour[who];
+          if (result instanceof Error) throw result;
+          return result;
+        },
+      },
+    },
+  });
+  return { calls, makeClient };
+}
+
+const proxyAi = { provider: 'legacy', options: { apiKey: 'k', baseURL: 'https://api.betterproxy.ai' }, model: 'gpt-4o-mini' };
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+
+test('Azure config: deployment URL, api-version and key header', () => {
+  const cfg = azureFallbackConfig(AZURE_ENV);
+  assert.equal(cfg.provider, 'azure');
+  assert.equal(cfg.options.baseURL, 'https://example.cognitiveservices.azure.com/openai/deployments/dep1');
+  assert.deepEqual(cfg.options.defaultQuery, { 'api-version': '2024-08-01-preview' });
+  assert.equal(cfg.options.defaultHeaders['api-key'], 'azure-test-key');
+  assert.equal(cfg.model, 'dep1');
+  assert.equal(azureFallbackConfig({}), null);
+});
+
+test('provider failures are retried elsewhere, bad requests are not', () => {
+  for (const s of [401, 403, 429, 500, 502, 503]) assert.equal(isProviderFailure({ status: s }), true, String(s));
+  assert.equal(isProviderFailure(new Error('Request timed out.')), true);
+  assert.equal(isProviderFailure({ name: 'APIConnectionError', message: 'Connection error.' }), true);
+  assert.equal(isProviderFailure({ status: 400, message: 'bad schema' }), false);
+  assert.equal(isProviderFailure(new Error('Unexpected token in JSON')), false);
+});
+
+test('BetterProxy 401 -> the same request once on Azure', async () => {
+  const { calls, makeClient } = fakeClients({ proxy: httpError(401, '401 invalid or missing bearer key'), azure: { choices: [{ message: { content: '{"ok":1}' } }] } });
+  const params = { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }], response_format: { type: 'json_object' }, max_tokens: 800 };
+  const res = await createChatWithFallback({ ai: proxyAi, params, env: AZURE_ENV, makeClient });
+  assert.equal(res.choices[0].message.content, '{"ok":1}');
+  assert.deepEqual(calls.map((c) => c.who), ['proxy', 'azure']);
+  assert.deepEqual(calls[1].params, { ...params, model: 'dep1' });
+});
+
+test('success on the first try never touches Azure', async () => {
+  const { calls, makeClient } = fakeClients({ proxy: { choices: [] } });
+  await createChatWithFallback({ ai: proxyAi, params: { model: 'm', messages: [] }, env: AZURE_ENV, makeClient });
+  assert.deepEqual(calls.map((c) => c.who), ['proxy']);
+});
+
+test('a 400 or a missing Azure config keeps the original error', async () => {
+  const bad = fakeClients({ proxy: httpError(400, 'bad request') });
+  await assert.rejects(createChatWithFallback({ ai: proxyAi, params: { messages: [] }, env: AZURE_ENV, makeClient: bad.makeClient }), /bad request/);
+  assert.equal(bad.calls.length, 1);
+  const noAzure = fakeClients({ proxy: httpError(401, 'nope') });
+  await assert.rejects(createChatWithFallback({ ai: proxyAi, params: { messages: [] }, env: {}, makeClient: noAzure.makeClient }), /nope/);
+});
+
+test('when Azure fails too, its error is what the caller sees', async () => {
+  const { makeClient } = fakeClients({ proxy: httpError(401, 'proxy down'), azure: httpError(503, 'azure down') });
+  await assert.rejects(createChatWithFallback({ ai: proxyAi, params: { messages: [] }, env: AZURE_ENV, makeClient }), /azure down/);
+});
+
+test('classifyActivity shape: Azure gets max_tokens and no reasoning_effort', async () => {
+  const { calls, makeClient } = fakeClients({ proxy: httpError(401, 'proxy down'), azure: { choices: [] } });
+  const params = {
+    model: 'gpt-4o-mini',
+    messages: [{ role: 'user', content: 'desk job, gym twice a week' }],
+    response_format: { type: 'json_schema', json_schema: { name: 'x', schema: {} } },
+    temperature: 1,
+    max_completion_tokens: 200,
+    reasoning_effort: 'low',
+  };
+  await createChatWithFallback({ ai: proxyAi, params, env: AZURE_ENV, makeClient });
+  const sent = calls[1].params;
+  assert.equal(sent.model, 'dep1');
+  assert.equal(sent.max_tokens, 200);
+  assert.equal('max_completion_tokens' in sent, false);
+  assert.equal('reasoning_effort' in sent, false);
+  assert.deepEqual(sent.response_format, params.response_format);
+  assert.equal(params.max_completion_tokens, 200, 'caller params are not changed');
+});

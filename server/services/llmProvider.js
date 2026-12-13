@@ -146,7 +146,83 @@ function openAIParams(config, params) {
   return chatBody({ provider: 'betterproxy', model: config.model }, params);
 }
 
+// ─── Fallback to Azure OpenAI ────────────────────────────────────────────────
+// The onboarding meal-structure and activity calls go to BetterProxy. When it fails
+// (Dec 2026: 401 "invalid or missing bearer key" for days, so new clients got no meal
+// structure), the same request is sent once to the Azure OpenAI deployment the other
+// Clients API features already use.
+
+const AZURE_API_VERSION = '2024-08-01-preview';
+
+/** Azure OpenAI as an OpenAI SDK config, or null when AZURE_OPENAI_* aren't set. */
+function azureFallbackConfig(env = process.env) {
+  const base = String(env.AZURE_OPENAI_API_BASE || '').trim().replace(/\/+$/, '');
+  const apiKey = String(env.AZURE_OPENAI_API_KEY || '').trim();
+  const deployment = String(env.AZURE_OPENAI_DEPLOYMENT || '').trim();
+  if (!base || !apiKey || !deployment) return null;
+  return {
+    provider: 'azure',
+    options: {
+      apiKey,
+      baseURL: `${base}/openai/deployments/${deployment}`,
+      defaultQuery: { 'api-version': AZURE_API_VERSION },
+      defaultHeaders: { 'api-key': apiKey },
+    },
+    model: deployment,
+  };
+}
+
+/** Worth one retry elsewhere: auth, rate limit, server error, timeout or no connection. */
+function isProviderFailure(error) {
+  const status = Number(error?.status ?? error?.response?.status);
+  if ([401, 403, 408, 429].includes(status) || status >= 500) return true;
+  const text = `${error?.name || ''} ${error?.message || ''}`;
+  return /APIConnection|timed? ?out|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|fetch failed|socket hang up/i.test(text);
+}
+
+/**
+ * chat.completions.create on `ai`; when that provider fails, the same request once on
+ * Azure OpenAI. Content errors (400 bad request, empty answers) are not retried.
+ */
+async function createChatWithFallback({ ai, params, label = 'AI', env = process.env, makeClient }) {
+  const build = makeClient || ((options) => new (require('openai'))(options));
+  try {
+    return await build(ai.options).chat.completions.create(openAIParams(ai, params));
+  } catch (error) {
+    const azure = ai.provider === 'azure' ? null : azureFallbackConfig(env);
+    if (!azure || !isProviderFailure(error)) throw error;
+    const reason = error?.status || error?.message || error;
+    console.warn(`[AI] ${label}: ${ai.provider} failed (${reason}); retrying once on Azure OpenAI`);
+    try {
+      const response = await build(azure.options).chat.completions.create(azureChatParams(params, azure.model));
+      console.log(`[AI] ${label}: Azure OpenAI fallback answered`);
+      return response;
+    } catch (azureError) {
+      console.error(`[AI] ${label}: Azure OpenAI fallback failed too (${azureError?.status || azureError?.message})`);
+      throw azureError;
+    }
+  }
+}
+
+/**
+ * The request in the shape the Clients API's other Azure deployment calls use
+ * (api-version 2024-08-01-preview: max_tokens, no reasoning_effort).
+ */
+function azureChatParams(params, model) {
+  const out = { ...params, model };
+  delete out.reasoning_effort;
+  if (out.max_completion_tokens != null) {
+    if (out.max_tokens == null) out.max_tokens = out.max_completion_tokens;
+    delete out.max_completion_tokens;
+  }
+  return out;
+}
+
 module.exports = {
+  azureFallbackConfig,
+  azureChatParams,
+  isProviderFailure,
+  createChatWithFallback,
   providerFor,
   betterProxyConfig,
   betterProxyModel,
