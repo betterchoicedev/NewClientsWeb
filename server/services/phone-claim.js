@@ -345,6 +345,9 @@ function supportNotice({ claimantCode, ownerCode, phone, reason }) {
     `New account: ${plain(claimantCode || '-', 40)}`,
     `Account that holds the number: ${plain(ownerCode || 'more than one', 40)}`,
     `Why it was not connected automatically: ${plain(reason, 160)}`,
+    ...(claimantCode && ownerCode
+      ? [`Fix it in the dietitian portal: Team → Merge accounts (new ${plain(claimantCode, 40)} → old ${plain(ownerCode, 40)}).`]
+      : []),
   ].join('\n');
 }
 
