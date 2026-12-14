@@ -377,6 +377,7 @@ test('"ask the team" tells the team once, without the full number', async () => 
   assert.equal(notes.length, 1);
   assert.match(notes[0], /NEWONE/);
   assert.match(notes[0], /OLDONE/);
+  assert.match(notes[0], /Team → Merge accounts \(new NEWONE → old OLDONE\)/);
   assert.ok(!notes[0].includes(PHONE));
 });
 
