@@ -709,6 +709,27 @@ async function saveStep(userId, { stepId, answers, stepIndex, phase, draft, emai
   return { ok: true, userCode };
 }
 
+/**
+ * The name step's answers can be missing at commit: a person who reconnected an existing account
+ * mid-onboarding (phone claim, or a support fix) loses the in-progress answers of the empty account
+ * they started on. Their login's clients row still has the name they typed, so use it.
+ */
+async function withSavedName(answers, userId, { clientDB }) {
+  if (!isEmpty(answers?.first_name) && !isEmpty(answers?.last_name)) return answers;
+  try {
+    const { data } = await clientDB.from('clients').select('first_name, last_name').eq('user_id', userId).maybeSingle();
+    if (!data) return answers;
+    return {
+      ...answers,
+      first_name: isEmpty(answers?.first_name) ? data.first_name : answers.first_name,
+      last_name: isEmpty(answers?.last_name) ? data.last_name : answers.last_name,
+    };
+  } catch (error) {
+    console.warn('commit: could not read the saved name', error?.message || error);
+    return answers;
+  }
+}
+
 async function commitOnboarding(userId, body, { clientDB, adminDB }) {
   if (!adminDB) {
     const err = new Error('Chat database not configured');
@@ -716,7 +737,7 @@ async function commitOnboarding(userId, body, { clientDB, adminDB }) {
     throw err;
   }
 
-  const answers = body?.answers || body || {};
+  const answers = await withSavedName(body?.answers || body || {}, userId, { clientDB });
   const skipPayment = await resolveSkipPayment(userId, { clientDB });
   const validation = validateCommitAnswers(answers);
   if (!validation.ok) {
@@ -1543,6 +1564,7 @@ module.exports = {
   saveDraft,
   saveStep,
   commitOnboarding,
+  withSavedName,
   getStatus,
   redeemAccessCode,
   optOutOnboarding,
