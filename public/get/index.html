@@ -33,7 +33,7 @@
           if (value) { words.push(value); pairs.push(key + '=' + value); }
         });
         var iosSource = words.length ? '?' + (provider ? 'pt=' + provider + '&' : '') + 'ct=' + words.join('-').slice(0, 30) + '&mt=8' : '';
-        var androidSource = words.length ? '&referrer=' + encodeURIComponent(pairs.join('&')) : '';
+        var androidSource = words.length ? '&' + pairs.join('&') + '&referrer=' + encodeURIComponent(pairs.join('&')) : '';
         var store = '';
         if (/iPhone|iPad|iPod/i.test(ua)) {
           store = 'https://apps.apple.com/il/app/betterchoice-ai-co/id6770512379' + iosSource;

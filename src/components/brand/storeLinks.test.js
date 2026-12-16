@@ -27,6 +27,8 @@ test('the source reaches both stores', () => {
   const { ios, android } = storeUrlsFor(sourceFrom(LINK), '123');
   expect(ios).toBe(`${IOS_URL}?pt=123&ct=instagram-bio-jan-launch&mt=8`);
   expect(new URL(android).searchParams.get('referrer')).toBe('utm_source=instagram&utm_medium=bio&utm_campaign=jan-launch');
+  expect(new URL(android).searchParams.get('utm_source')).toBe('instagram');
+  expect(new URL(android).searchParams.get('utm_campaign')).toBe('jan-launch');
   expect(new URL(android).searchParams.get('id')).toBe('live.betterchoice.betterchoiceai');
 });
 

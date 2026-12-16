@@ -22,9 +22,11 @@ export function storeUrlsFor(source, providerToken = IOS_PROVIDER_TOKEN) {
   if (!source.length) return { ios: IOS_URL, android: ANDROID_URL };
   // Apple takes one name, up to 30 characters.
   const name = source.map(([, value]) => value).join('-').slice(0, 30);
+  // Play Console reads the words from the link; the app itself can only read `referrer`.
+  const words = source.map((pair) => pair.join('=')).join('&');
   return {
     ios: providerToken ? `${IOS_URL}?pt=${providerToken}&ct=${name}&mt=8` : `${IOS_URL}?ct=${name}&mt=8`,
-    android: `${ANDROID_URL}&referrer=${encodeURIComponent(source.map((pair) => pair.join('=')).join('&'))}`,
+    android: `${ANDROID_URL}&${words}&referrer=${encodeURIComponent(words)}`,
   };
 }
 
