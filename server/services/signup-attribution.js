@@ -12,6 +12,7 @@
 // The label itself is kept as the campaign, so a partner can compare placements.
 
 const { normalizeInviteCode, findDietitianByCode, loadDietitianSettings } = require('./dietitian-invite');
+const { APP_SIGNUP_MANAGER_ID } = require('../utils/constants');
 
 const TABLE = 'signup_attributions';
 const SOURCES = new Set(['qr', 'link', 'typed']);
@@ -114,11 +115,15 @@ async function recordCodeSignup({ userCode, code, source, campaign, platform, ow
 /**
  * Record a signup through an old #d= manager link: counted under that manager's own invite
  * code, as a link with the campaign "old-link". Nothing is written when the manager has no code.
+ *
+ * The app sends its built-in manager for every signup that used no link and no code. That is
+ * not a link, so it is not recorded, unless a real link id came with it.
  */
-async function recordOldLinkSignup({ userCode, managerId, platform }, { adminDB, now = () => new Date() } = {}) {
+async function recordOldLinkSignup({ userCode, managerId, linkId, platform }, { adminDB, now = () => new Date() } = {}) {
   try {
     const client = typeof userCode === 'string' ? userCode.trim() : '';
     if (!adminDB || !client || !managerId) return false;
+    if (managerId === APP_SIGNUP_MANAGER_ID && !linkId) return false;
     const settings = await loadDietitianSettings(managerId, { adminDB });
     if (!settings?.invite_code) return false;
     return await save({

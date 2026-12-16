@@ -672,7 +672,7 @@ async function signup(req, res) {
         ? await recordCodeSignup({ userCode, code: inviteCode, source: inviteSource, campaign: inviteCampaign, platform: invitePlatform, ownerProfileId: finalProviderId }, { adminDB })
         : false;
       if (!recorded && managerId && finalProviderId === managerId) {
-        await recordOldLinkSignup({ userCode, managerId, platform: invitePlatform }, { adminDB });
+        await recordOldLinkSignup({ userCode, managerId, linkId: linkIdFromToken, platform: invitePlatform }, { adminDB });
       }
     }
 
@@ -1091,7 +1091,7 @@ async function createClient(req, res) {
               ? await recordCodeSignup({ userCode, code: inviteCode, source: inviteSource, campaign: inviteCampaign, platform: invitePlatform, ownerProfileId: socialProviderId }, { adminDB })
               : false;
             if (!recorded && managerLinkData?.manager_id && socialProviderId === managerLinkData.manager_id) {
-              await recordOldLinkSignup({ userCode, managerId: socialProviderId, platform: invitePlatform }, { adminDB });
+              await recordOldLinkSignup({ userCode, managerId: socialProviderId, linkId: linkIdFromToken, platform: invitePlatform }, { adminDB });
             }
           }
         }
