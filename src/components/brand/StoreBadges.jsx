@@ -1,5 +1,5 @@
 import React from 'react';
-import { IOS_URL, ANDROID_URL } from './storeLinks';
+import { storeUrls } from './storeLinks';
 import { focusClass } from './ui';
 
 // Store badges, moved out of the deleted web onboarding flow.
@@ -84,11 +84,12 @@ function GooglePlayBadgeSvg({ className = badgeClass }) {
 }
 
 export default function StoreBadges({ className = '' }) {
+  const { ios, android } = storeUrls();
   return (
     // Store artwork is Latin: keep it LTR so RTL pages don't push the SVG text out of the badge.
     <div dir="ltr" className={`flex flex-wrap items-center gap-3 ${className}`}>
       <a
-        href={IOS_URL}
+        href={ios}
         target="_blank"
         rel="noopener noreferrer"
         className={linkClass}
@@ -97,7 +98,7 @@ export default function StoreBadges({ className = '' }) {
         <span aria-hidden="true" className="contents"><AppStoreBadgeSvg /></span>
       </a>
       <a
-        href={ANDROID_URL}
+        href={android}
         target="_blank"
         rel="noopener noreferrer"
         className={linkClass}

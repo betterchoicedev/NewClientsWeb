@@ -12,11 +12,24 @@
         if (path !== '/') return;
         var ua = navigator.userAgent || '';
         if (!/Instagram|FBAN|FBAV|FB_IAB|TikTok/i.test(ua)) return;
+        // Keep the marketing source (utm_...) so both stores can report it. Same rules and provider
+        // token as src/components/brand/storeLinks.js.
+        var provider = '';
+        var params = new URLSearchParams(location.search);
+        var words = [];
+        var pairs = [];
+        ['utm_source', 'utm_medium', 'utm_campaign'].forEach(function (key) {
+          var value = (params.get(key) || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
+          if (!value && key === 'utm_source') value = /Instagram/i.test(ua) ? 'instagram' : /TikTok/i.test(ua) ? 'tiktok' : /FBAN|FBAV|FB_IAB/i.test(ua) ? 'facebook' : '';
+          if (value) { words.push(value); pairs.push(key + '=' + value); }
+        });
+        var iosSource = words.length ? '?' + (provider ? 'pt=' + provider + '&' : '') + 'ct=' + words.join('-').slice(0, 30) + '&mt=8' : '';
+        var androidSource = words.length ? '&' + pairs.join('&') + '&referrer=' + encodeURIComponent(pairs.join('&')) : '';
         var store = '';
         if (/iPhone|iPad|iPod/i.test(ua)) {
-          store = 'https://apps.apple.com/il/app/betterchoice-ai-co/id6770512379';
+          store = 'https://apps.apple.com/il/app/betterchoice-ai-co/id6770512379' + iosSource;
         } else if (/Android/i.test(ua)) {
-          store = 'https://play.google.com/store/apps/details?id=live.betterchoice.betterchoiceai';
+          store = 'https://play.google.com/store/apps/details?id=live.betterchoice.betterchoiceai' + androidSource;
         }
         if (!store) return;
         document.documentElement.style.background = '#121915';
