@@ -13,6 +13,9 @@ const MEMBERSHIP_TRIAL_DAYS = 3;
 
 // Signups without an invite link are put under this company (auth.controller.js).
 const BETTERCHOICE_COMPANY_ID = '4ab37b7b-dff1-4ee5-9920-0281e0c6468a';
+// The app sends this manager when someone signs up with no coach link or code at all
+// (DEFAULT_APP_MANAGER_ID in the app). Such a signup has no source to report.
+const APP_SIGNUP_MANAGER_ID = process.env.APP_SIGNUP_MANAGER_ID || 'a7a75135-78b6-4848-ad84-b50f03f326fb';
 
 // ─── External API URLs ────────────────────────────────────────────────────────
 const CREATE_MEAL_PLAN_API_URL = 'https://meal-plan-builder-615263253386.europe-west3.run.app/api/create-meal-plan';
@@ -285,6 +288,7 @@ module.exports = {
   MEMBERSHIP_PORTAL_CONFIGURATION_ID,
   MEMBERSHIP_TRIAL_DAYS,
   BETTERCHOICE_COMPANY_ID,
+  APP_SIGNUP_MANAGER_ID,
   CREATE_MEAL_PLAN_API_URL,
   BOI_EXCHANGE_RATES_URL,
   HEALTH_MAX_EVENTS_PER_REQUEST,

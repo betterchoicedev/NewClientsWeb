@@ -155,6 +155,18 @@ test('an old #d= link counts under the manager code as a link with campaign old-
   }]);
 });
 
+test('a signup with no link and no code is not counted as an old link', async () => {
+  const { APP_SIGNUP_MANAGER_ID } = require('../utils/constants');
+  const db = chatDB();
+  db.tables.dietitian_settings.push({ profile_id: APP_SIGNUP_MANAGER_ID, invite_code: 'APPDEFAULT' });
+  assert.equal(await recordOldLinkSignup({ userCode: 'ABC123', managerId: APP_SIGNUP_MANAGER_ID, platform: 'ios' }, { adminDB: db }), false);
+  assert.deepEqual(db.tables[TABLE], []);
+  // A real link of that same manager (it carries a link id) still counts.
+  assert.equal(await recordOldLinkSignup({ userCode: 'ABC123', managerId: APP_SIGNUP_MANAGER_ID, linkId: 'link-1', platform: 'ios' }, { adminDB: db, now: NOW }), true);
+  assert.equal(db.tables[TABLE].length, 1);
+  assert.equal(db.tables[TABLE][0].campaign, 'old-link');
+});
+
 test('an old link whose manager has no code writes nothing', async () => {
   const db = chatDB();
   db.tables.dietitian_settings = [];
