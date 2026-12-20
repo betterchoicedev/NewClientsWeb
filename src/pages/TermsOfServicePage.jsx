@@ -243,8 +243,9 @@ const content = {
               {
                 "text": "**תקופת ניסיון.** תקופת הניסיון היא 30 יום.",
                 "children": [
-                  "נדרש כרטיס אשראי כבר בתחילת הניסיון.",
-                  "החיוב הראשון מתבצע בתאריך שמוצג בדף התשלום, אלא אם ביטלתם לפני כן.",
+                  "ברוב המקרים לא צריך כרטיס אשראי כדי להתחיל את הניסיון. בחלק מההצעות של מאמנים או חברות מזינים כרטיס בהתחלה, וזה מוצג לפני שמתחילים.",
+                  "בסוף הניסיון האפליקציה ננעלת עד שבוחרים מסלול ומשלמים. בלי בחירת מסלול אין חיוב.",
+                  "אם בחרתם מסלול או הזנתם כרטיס, החיוב הראשון מתבצע בתאריך שמוצג בדף התשלום, אלא אם ביטלתם לפני כן.",
                   "אנחנו לא שולחים תזכורת בדוא\"ל לפני סוף תקופת הניסיון."
                 ]
               },
@@ -851,8 +852,9 @@ const content = {
               {
                 "text": "**Trial.** The trial is 30 days.",
                 "children": [
-                  "A card is required at the start of the trial.",
-                  "The first charge is on the date shown at checkout, unless you cancel before then.",
+                  "Most sign-ups need no card to start the trial. Some coach or company offers ask for a card first; this is shown before you start.",
+                  "When the trial ends, the app is locked until you pick a plan and pay. Without picking a plan, nothing is charged.",
+                  "If you picked a plan or entered a card, the first charge is on the date shown at checkout, unless you cancel before then.",
                   "We do not send an email reminder before the trial ends."
                 ]
               },
