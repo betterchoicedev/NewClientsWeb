@@ -6,6 +6,7 @@ const { parseTimeToFloat } = require('../../utils/helpers');
 const { formatCityLabelForQuery } = require('../../utils/cityDisplay');
 const { getMealRecommendationForCalories } = require('../../utils/mealStructure');
 const { generateUpdatedMealPlan, createAndSaveOnboardingMealPlanForUser } = require('../../services/ai.service');
+const { scheduleWeekMenus, hideWeekMenusBehindDietitianPlan } = require('../../services/meal-plan-week');
 const { formatMacrosGramStrings, normalizeMealPlanForDb, normalizeChatUserPayloadForDb } = require('../../utils/nutritionFormats');
 
 // ─── Resolve user_code helper ─────────────────────────────────────────────────
@@ -652,7 +653,7 @@ async function getProfileMealPlan(req, res) {
     if (!userCode) return res.status(400).json({ error: 'User code is required' });
     const { data, error } = await clientDB.from('client_meal_plans').select('*').eq('user_code', userCode).eq('active', true).order('created_at', { ascending: false });
     if (error && error.code !== 'PGRST116') throw error;
-    res.json({ data: data || [] });
+    res.json({ data: hideWeekMenusBehindDietitianPlan(data || []) });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -683,14 +684,25 @@ async function clearEditedMealPlan(req, res) {
         return plan.active_days.includes(selectedDayNumber);
       }) || latestActivePlan : null;
 
-      if (planToDelete?.id) {
+      // AI plans share one id in both databases, so the row with the plan's own id is the
+      // original menu. It is never deleted here; only a copy made by an AI edit is.
+      const { data: ownRow } = await adminDB.from('meal_plans_and_schemas').select('id, status').eq('id', planId).eq('record_type', 'meal_plan').maybeSingle();
+
+      if (planToDelete?.id && planToDelete.id !== planId) {
         const { error: deleteError } = await adminDB.from('meal_plans_and_schemas').delete().eq('id', planToDelete.id);
         if (deleteError) throw deleteError;
       }
 
-      const { data: previousPlan } = await adminDB.from('meal_plans_and_schemas').select('id').eq('user_code', planData.user_code).eq('record_type', 'meal_plan').eq('meal_plan_name', planData.meal_plan_name).neq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle();
-      if (previousPlan?.id) {
-        await adminDB.from('meal_plans_and_schemas').update({ status: 'active', active_from: now, active_until: null, updated_at: now }).eq('id', previousPlan.id);
+      if (ownRow) {
+        // Bring the original back when an AI edit had retired it.
+        if (ownRow.status !== 'active') {
+          await adminDB.from('meal_plans_and_schemas').update({ status: 'active', active_from: now, active_until: null, updated_at: now }).eq('id', ownRow.id);
+        }
+      } else {
+        const { data: previousPlan } = await adminDB.from('meal_plans_and_schemas').select('id').eq('user_code', planData.user_code).eq('record_type', 'meal_plan').eq('meal_plan_name', planData.meal_plan_name).neq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle();
+        if (previousPlan?.id) {
+          await adminDB.from('meal_plans_and_schemas').update({ status: 'active', active_from: now, active_until: null, updated_at: now }).eq('id', previousPlan.id);
+        }
       }
     }
     res.json({ success: true });
@@ -777,7 +789,7 @@ async function aiUpdateMealPlan(req, res) {
 
     const latestActivePlan = Array.isArray(activePlans) && activePlans.length > 0 ? activePlans[0] : null;
     const selectedDayNumber = Number.isInteger(selectedDay) ? selectedDay : Number(selectedDay);
-    const planToExpire = Array.isArray(activePlans) ? activePlans.find((plan) => {
+    const planToExpire = Array.isArray(activePlans) ? activePlans.find((plan) => plan.id === planId) || activePlans.find((plan) => {
       if (!Number.isInteger(selectedDayNumber) || selectedDayNumber < 0 || selectedDayNumber > 6) return false;
       if (!Array.isArray(plan.active_days) || plan.active_days.length === 0) return true;
       return plan.active_days.includes(selectedDayNumber);
@@ -1081,6 +1093,9 @@ async function createMealPlan(req, res) {
       await adminDB.from('meal_plans_and_schemas').delete().eq('id', planId);
       throw mainError;
     }
+    // More menus for the other days of the week, in the background, for the signed-in client's
+    // own plan only (off unless MEAL_PLAN_WEEK_MENUS is set).
+    if (req.userCode && req.userCode === userCode) scheduleWeekMenus(userCode, planId, { clientDB, adminDB });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
