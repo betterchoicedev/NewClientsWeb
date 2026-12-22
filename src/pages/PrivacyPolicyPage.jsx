@@ -380,6 +380,56 @@ const content = {
           {
             "type": "p",
             "text": "אם השתמשתם בתכונת שמירת תמונה, התמונה נשמרת גם בספריית התמונות שלכם."
+          },
+          {
+            "type": "h",
+            "text": "5.12 נתוני שימוש באפליקציה"
+          },
+          {
+            "type": "p",
+            "text": "אנחנו רוצים לדעת איפה אנשים נתקעים באפליקציה, כדי לשפר אותה. בשביל זה האפליקציה שולחת רישום של פעולות. למשל: נפתח מסך התשלום, התחיל חודש ניסיון, נפתחה התראה."
+          },
+          {
+            "type": "p",
+            "text": "**מה נשלח:**"
+          },
+          {
+            "type": "list",
+            "ordered": false,
+            "items": [
+              {
+                "text": "שם הפעולה ומתי היא קרתה;",
+                "children": []
+              },
+              {
+                "text": "פרט קצר על הפעולה, למשל באיזה שלב בשאלון הייתם או איזו תוכנית בחרתם;",
+                "children": []
+              },
+              {
+                "text": "גרסת האפליקציה, וסוג וגרסת מערכת ההפעלה (iOS או Android);",
+                "children": []
+              },
+              {
+                "text": "מספר אקראי שהאפליקציה יוצרת בטלפון. הוא לא מחובר לחשבון שלכם, ואנחנו לא יודעים של מי הוא.",
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "p",
+            "text": "**מה לא נשלח:** שם, דוא\"ל, טלפון, קוד משתמש, מה אכלתם, תמונות, הודעות בצ'אט, משקל, נתוני בריאות, מיקום ומזהה פרסום. אין הקלטת מסך ואין מעקב אחרי הקשות."
+          },
+          {
+            "type": "p",
+            "text": "**מי מקבל את המידע:** חברת PostHog. היא מעבדת את המידע בשבילנו, על שרתים בפרנקפורט, גרמניה. כמו כל שרת, היא רואה את כתובת ה-IP כשהאפליקציה מתחברת אליה. היא לא שומרת את הכתובת ולא מזהה לפיה מיקום. אנחנו לא מוכרים את המידע הזה ולא משתמשים בו לפרסום."
+          },
+          {
+            "type": "p",
+            "text": "**לכמה זמן:** 12 חודשים. אחרי זה המידע נמחק."
+          },
+          {
+            "type": "p",
+            "text": "**איך מכבים:** בהגדרות ← פרטיות ותנאים ← \"נתוני שימוש\". אחרי הכיבוי האפליקציה מפסיקה לשלוח, והמספר האקראי נמחק מהטלפון. מה שכבר נשלח לא מחובר אליכם, ולכן אי אפשר למצוא אותו ולמחוק אותו לפי שם או חשבון."
           }
         ]
       },
@@ -464,6 +514,12 @@ const content = {
                 "התראות תקלה לצוות, כשההתראה מופעלת",
                 "הודעת שגיאה, חריגה, הקשר טכני קצר, והערת מודל. זה לא היומן",
                 "ארצות הברית"
+              ],
+              [
+                "PostHog, Inc.",
+                "נתוני שימוש באפליקציה (מעבד מטעמנו)",
+                "שמות פעולות, גרסת האפליקציה ומערכת ההפעלה, מספר אקראי. כתובת ה-IP נראית בזמן החיבור ולא נשמרת. ראו סעיף 5.12",
+                "חברה אמריקאית. האחסון בפרנקפורט, גרמניה"
               ],
               [
                 "איש מקצוע או ארגון שהזמינו אתכם",
@@ -585,6 +641,10 @@ const content = {
               {
                 "text": "מידע שנחוץ למחלוקת משפטית או לטענה משפטית פתוחה, עד שהעניין מסתיים.",
                 "children": []
+              },
+              {
+                "text": "נתוני שימוש באפליקציה (סעיף 5.12) נשמרים 12 חודשים. הם לא מחוברים לחשבון, ולכן מחיקת החשבון לא מוחקת אותם.",
+                "children": []
               }
             ]
           },
@@ -670,6 +730,10 @@ const content = {
               },
               {
                 "text": "אינטרס לגיטימי: אבטחה ומניעת הונאה.",
+                "children": []
+              },
+              {
+                "text": "אינטרס לגיטימי: שיפור האפליקציה לפי נתוני שימוש (סעיף 5.12). אפשר לכבות את השליחה בהגדרות.",
                 "children": []
               }
             ]
@@ -1148,6 +1212,56 @@ const content = {
           {
             "type": "p",
             "text": "If you used the save-photo feature, the photo is also saved in your photo library."
+          },
+          {
+            "type": "h",
+            "text": "5.12 Usage data in the app"
+          },
+          {
+            "type": "p",
+            "text": "We want to know where people get stuck in the app, so we can make it better. For that, the app sends a record of actions. For example: the payment screen opened, a free month started, a notification was opened."
+          },
+          {
+            "type": "p",
+            "text": "**What is sent:**"
+          },
+          {
+            "type": "list",
+            "ordered": false,
+            "items": [
+              {
+                "text": "The name of the action and when it happened;",
+                "children": []
+              },
+              {
+                "text": "One short detail about it, for example which step of the questions you were on or which plan you chose;",
+                "children": []
+              },
+              {
+                "text": "The app version, and the type and version of the operating system (iOS or Android);",
+                "children": []
+              },
+              {
+                "text": "A random number the app creates on your phone. It is not connected to your account, and we do not know whose it is.",
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "p",
+            "text": "**What is not sent:** your name, email, phone number, user code, what you ate, photos, chat messages, weight, health data, location, or an advertising ID. There is no screen recording and no tracking of taps."
+          },
+          {
+            "type": "p",
+            "text": "**Who receives it:** PostHog. It processes this information for us, on servers in Frankfurt, Germany. Like any server, it sees the IP address when the app connects. It does not keep the address and does not work out a location from it. We do not sell this information and do not use it for advertising."
+          },
+          {
+            "type": "p",
+            "text": "**How long:** 12 months. After that it is deleted."
+          },
+          {
+            "type": "p",
+            "text": "**How to turn it off:** in Settings > Privacy & terms > \"Usage data\". After that the app stops sending, and the random number is deleted from your phone. What was already sent is not connected to you, so it cannot be found or deleted by name or account."
           }
         ]
       },
@@ -1232,6 +1346,12 @@ const content = {
                 "Error alerts to our team, when alerts are turned on",
                 "The error message, the exception, a short technical context, and a model note. Not the diary",
                 "United States"
+              ],
+              [
+                "PostHog, Inc.",
+                "In-app usage data (processor on our behalf)",
+                "Action names, app and system version, a random number. The IP address is seen while connecting and is not kept. See Section 5.12",
+                "US company. Storage in Frankfurt, Germany"
               ],
               [
                 "A professional or organization that invited you",
@@ -1353,6 +1473,10 @@ const content = {
               {
                 "text": "Information needed for an open legal dispute or claim, until the matter ends.",
                 "children": []
+              },
+              {
+                "text": "In-app usage data (Section 5.12) is kept for 12 months. It is not connected to the account, so deleting the account does not delete it.",
+                "children": []
               }
             ]
           },
@@ -1438,6 +1562,10 @@ const content = {
               },
               {
                 "text": "Legitimate interests: security and fraud prevention.",
+                "children": []
+              },
+              {
+                "text": "Legitimate interest: improving the app from usage data (Section 5.12). You can turn the sending off in Settings.",
                 "children": []
               }
             ]
