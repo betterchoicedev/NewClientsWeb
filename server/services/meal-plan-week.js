@@ -12,8 +12,10 @@
  *   2 menus:  menu 1 Sun Tue Thu Sat · menu 2 Mon Wed Fri
  *
  * It runs after the first menu is saved and never blocks it. When a new menu fails a check
- * (calories, repeated dishes, an allergy word) it is dropped; with no good menu the client
- * keeps the single plan, as before.
+ * (calories, repeated dishes, an allergen) it is dropped; with no good menu the client keeps
+ * the single plan, as before. Allergies are checked twice (allergen-check.js): a word check
+ * that knows which foods usually carry each allergen, then a second AI pass over the
+ * finished menu. Both fail closed.
  *
  * Off unless MEAL_PLAN_WEEK_MENUS is set: "on" for everyone, or a comma list of user codes.
  */
@@ -24,6 +26,14 @@ const { normalizeMealPlanForDb } = require('../utils/nutritionFormats');
 const { calculateMainTotalsFromMeals } = require('../utils/helpers');
 const { postChatCompletion, chatTarget } = require('./llmProvider');
 const { legacyMealPlanTarget } = require('./ai.service');
+const {
+  allergyItems,
+  limitationItems,
+  allergenRules,
+  findAllergenHits,
+  allergenPromptLines,
+  auditMenuWithModel,
+} = require('./allergen-check');
 
 const WEEK_LAYOUTS = {
   3: [[0, 3, 5], [1, 4], [2, 6]],
@@ -76,35 +86,6 @@ function dishLines(plan) {
     }
   }
   return out;
-}
-
-/** food_allergies as stored (array, or one text) → lowercase words worth checking. */
-function allergyTerms(raw) {
-  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,;\n/]+/) : [];
-  const none = new Set(['none', 'no', 'n/a', 'na', 'nothing', 'אין', 'ללא', 'לא']);
-  const out = new Set();
-  for (const item of list) {
-    const term = tidyTitle(item);
-    if (term.length < 3 || none.has(term)) continue;
-    out.add(term);
-    // "peanuts" should also catch "peanut butter".
-    if (/^[a-z ]+s$/.test(term) && term.length > 3) out.add(term.slice(0, -1));
-  }
-  return [...out];
-}
-
-/** All the words a client would read in a menu: dish titles and ingredient names. */
-function menuText(plan) {
-  const meals = Array.isArray(plan?.meals) ? plan.meals : [];
-  const parts = [];
-  for (const m of meals) {
-    for (const part of [m?.main, m?.alternative]) {
-      if (!part) continue;
-      parts.push(part.meal_title, part.main_protein_source);
-      for (const ing of Array.isArray(part.ingredients) ? part.ingredients : []) parts.push(ing?.item);
-    }
-  }
-  return tidyTitle(parts.filter(Boolean).join(' | '));
 }
 
 const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
@@ -190,9 +171,8 @@ function checkVariant(variant, basePlan, { avoidTitles = [], allergies = null, d
     if (Math.abs((Number(variant?.totals?.calories) || 0) - target) > allowed) return fail('calories_off');
   }
 
-  const text = menuText(variant);
-  const hit = allergyTerms(allergies).find((term) => text.includes(term));
-  if (hit) return fail('allergy_word');
+  const hits = findAllergenHits(variant, allergenRules(allergies));
+  if (hits.length) return { ...fail('allergy_word'), hits };
 
   return { ok: true };
 }
@@ -341,9 +321,21 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
       .maybeSingle();
     if (profileError && profileError.code !== 'PGRST116') throw profileError;
 
+    // Allergies and diet rules can sit in either database; use both.
+    const { data: clientRow } = await clientDB
+      .from('clients')
+      .select('food_allergies, food_limitations, dietary_preferences')
+      .eq('user_code', userCode)
+      .maybeSingle();
+    const allergies = allergyItems(profileRow?.food_allergies, clientRow?.food_allergies);
+    const limitations = limitationItems(profileRow?.food_limitations, clientRow?.food_limitations, clientRow?.dietary_preferences);
+    const rules = allergenRules(allergies);
+    const auditMenu = deps.auditMenu || ((input) => auditMenuWithModel(input, { ...deps, legacy: legacyMealPlanTarget(deps.env || process.env) }));
+
     const userProfile = {
-      allergies: profileRow?.food_allergies || [],
-      limitations: profileRow?.food_limitations || null,
+      allergies,
+      allergy_foods_to_avoid: allergenPromptLines(rules),
+      limitations: limitations.length ? limitations : null,
       medical_conditions: profileRow?.medical_conditions || null,
       nursing_status: profileRow?.nursing_status || null,
       preferences: profileRow?.client_preference || null,
@@ -362,11 +354,18 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
         const raw = await requestVariant({ basePlan: baseMenu, avoidLines: [...avoidLines], userProfile, dailyCalories, macrosTarget });
         const variant = tidyVariant(raw, baseMenu);
         const verdict = variant
-          ? checkVariant(variant, baseMenu, { avoidTitles, allergies: profileRow?.food_allergies, dailyCalories })
+          ? checkVariant(variant, baseMenu, { avoidTitles, allergies, dailyCalories })
           : { ok: false, reason: 'meal_count' };
         if (!verdict.ok) {
           console.warn(`⚠️ Week menu ${i + 2} dropped for user_code ${userCode}: ${verdict.reason}`);
           continue;
+        }
+        if (allergies.length || limitations.length) {
+          const audit = await auditMenu({ plan: variant, allergies, limitations });
+          if (!audit?.ok) {
+            console.warn(`⚠️ Week menu ${i + 2} dropped for user_code ${userCode}: ${audit?.reason || 'allergy_check_failed'}`);
+            continue;
+          }
         }
         variants.push(variant);
         avoidLines.push(...dishLines(variant));
@@ -464,7 +463,6 @@ module.exports = {
   weekMenusEnabledFor,
   dishTitles,
   dishLines,
-  allergyTerms,
   tidyVariant,
   checkVariant,
   weekLayout,

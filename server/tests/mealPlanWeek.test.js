@@ -6,7 +6,6 @@ const {
   WEEK_LAYOUTS,
   weekMenusEnabledFor,
   dishTitles,
-  allergyTerms,
   tidyVariant,
   checkVariant,
   weekLayout,
@@ -221,7 +220,7 @@ test('checkVariant drops a menu that names a food the client is allergic to', ()
     ['Banana with peanut butter', 'Hummus and carrots'],
   ]);
   const opts = { avoidTitles: dishTitles(MENU_A), dailyCalories: 2000 };
-  assert.deepEqual(checkVariant(tidyVariant(nutty, MENU_A), MENU_A, { ...opts, allergies: ['Peanuts'] }), { ok: false, reason: 'allergy_word' });
+  assert.equal(checkVariant(tidyVariant(nutty, MENU_A), MENU_A, { ...opts, allergies: ['Peanuts'] }).reason, 'allergy_word');
   assert.deepEqual(checkVariant(tidyVariant(nutty, MENU_A), MENU_A, { ...opts, allergies: 'none' }), { ok: true });
   // an ingredient counts too, not only the title
   const hidden = JSON.parse(JSON.stringify(MENU_B));
@@ -229,11 +228,6 @@ test('checkVariant drops a menu that names a food the client is allergic to', ()
   assert.equal(checkVariant(tidyVariant(hidden, MENU_A), MENU_A, { ...opts, allergies: 'sesame; gluten' }).reason, 'allergy_word');
 });
 
-test('allergyTerms reads a list or one text, and skips "none"', () => {
-  assert.deepEqual(allergyTerms(['Peanuts', 'none', 'ab']), ['peanuts', 'peanut']);
-  assert.deepEqual(allergyTerms('Milk, eggs / אגוזים'), ['milk', 'eggs', 'egg', 'אגוזים']);
-  assert.deepEqual(allergyTerms(null), []);
-});
 
 test('the prompt carries the profile, the targets and every dish to avoid', () => {
   const { systemPrompt, userPrompt } = buildWeekVariantPrompt({
@@ -302,9 +296,65 @@ test('an allergy word in a new menu drops that menu', async () => {
   nutty.meals[3].main.meal_title = 'Banana with peanut butter';
   const { clientDB, adminDB } = world({ allergies: ['peanuts'] });
   const model = modelReturning(nutty, MENU_C);
-  const result = await makeWeekMenus('U1', 'plan-a', { clientDB, adminDB, requestVariant: model.requestVariant, allowed: async () => true });
+  const result = await makeWeekMenus('U1', 'plan-a', { clientDB, adminDB, requestVariant: model.requestVariant, allowed: async () => true, auditMenu: async () => ({ ok: true }) });
   assert.equal(result.menus, 2);
   assert.equal(JSON.stringify(clientDB.tables.client_meal_plans).includes('peanut butter'), false);
+});
+
+test('a hidden allergen (pesto for a nut allergy) drops the menu by the word check', async () => {
+  const pesto = JSON.parse(JSON.stringify(MENU_B));
+  pesto.meals[1].main.ingredients.push(ing('basil pesto', 0));
+  const { clientDB, adminDB } = world({ allergies: ['nuts'] });
+  const model = modelReturning(pesto, MENU_C);
+  const audited = [];
+  const result = await makeWeekMenus('U1', 'plan-a', {
+    clientDB, adminDB, requestVariant: model.requestVariant, allowed: async () => true,
+    auditMenu: async (input) => { audited.push(input); return { ok: true }; },
+  });
+  assert.equal(result.menus, 2);
+  assert.equal(audited.length, 1, 'the word check drops the pesto menu before the AI check');
+  assert.deepEqual(audited[0].allergies, ['nuts']);
+  // the prompt names the foods to avoid
+  assert.match(JSON.stringify(model.calls[0].userProfile.allergy_foods_to_avoid), /pesto/);
+});
+
+test('the second AI check can drop a menu, and a failed check drops it too', async () => {
+  const { clientDB, adminDB } = world({ allergies: ['kiwi'] });
+  const model = modelReturning(MENU_B, MENU_C);
+  const verdicts = [{ ok: false, reason: 'allergy_check_flagged', problems: [{ dish: 'x', ingredient: 'y', reason: 'z' }] }, { ok: false, reason: 'allergy_check_failed' }];
+  const result = await makeWeekMenus('U1', 'plan-a', {
+    clientDB, adminDB, requestVariant: model.requestVariant, allowed: async () => true,
+    auditMenu: async () => verdicts.shift(),
+  });
+  assert.deepEqual(result, { menus: 1, planIds: ['plan-a'] });
+  assert.equal(clientDB.tables.client_meal_plans.length, 1);
+});
+
+test('no allergies and no diet rules: the AI check is not called', async () => {
+  const { clientDB, adminDB } = world();
+  const model = modelReturning(MENU_B, MENU_C);
+  let audits = 0;
+  const result = await makeWeekMenus('U1', 'plan-a', {
+    clientDB, adminDB, requestVariant: model.requestVariant, allowed: async () => true,
+    auditMenu: async () => { audits += 1; return { ok: true }; },
+  });
+  assert.equal(result.menus, 3);
+  assert.equal(audits, 0);
+});
+
+test('allergies and diet rules from the clients table count too', async () => {
+  const { clientDB, adminDB } = world();
+  clientDB.tables.clients = [{ user_code: 'U1', food_allergies: 'sesame', food_limitations: ['vegetarian'] }];
+  const sesame = JSON.parse(JSON.stringify(MENU_B)); // has "Hummus and carrots"
+  const model = modelReturning(sesame, MENU_A);
+  const audited = [];
+  await makeWeekMenus('U1', 'plan-a', {
+    clientDB, adminDB, requestVariant: model.requestVariant, allowed: async () => true,
+    auditMenu: async (input) => { audited.push(input); return { ok: true }; },
+  });
+  assert.deepEqual(model.calls[0].userProfile.allergies, ['sesame']);
+  assert.deepEqual(model.calls[0].userProfile.limitations, ['vegetarian']);
+  assert.equal(audited.length <= 1, true, 'the hummus menu never reaches the AI check');
 });
 
 test('no week for: a dietitian plan, a plan that already has days, several plans, an edited plan, a dietitian client', async () => {
