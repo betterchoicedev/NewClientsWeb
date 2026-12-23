@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 
 const {
   normalizeNotes,
+  combineRequests,
   summarizeRegenerations,
   getRegenerationStatus,
   requestRegeneration,
@@ -366,4 +367,59 @@ test('prompt: the client notes and previous meals appear in a clear section', ()
 test('summarizeMealPlanTitles handles empty and partial plans', () => {
   assert.deepEqual(summarizeMealPlanTitles(null), []);
   assert.deepEqual(summarizeMealPlanTitles({ meals: [{ meal: 'Snack', main: { meal_title: 'Apple' } }] }), ['Snack: Apple']);
+});
+
+// ── Earlier requests carry over ───────────────────────────────────────────────
+
+test('combineRequests: no earlier finished request → just the new one', () => {
+  assert.equal(combineRequests([], 'No rice', NOW), 'No rice');
+  const failed = { status: 'failed', notes: 'No fish', created_at: minutesAgo(30) };
+  assert.equal(combineRequests([failed], 'No rice', NOW), 'No rice');
+});
+
+test('combineRequests: earlier finished requests come first, oldest first, newest request last', () => {
+  const rows = [
+    { status: 'done', notes: 'No vegetables', created_at: minutesAgo(5) },
+    { status: 'done', notes: 'More fish', created_at: minutesAgo(60) },
+    { status: 'failed', notes: 'No eggs', created_at: minutesAgo(2) },
+  ];
+  const text = combineRequests(rows, 'No rice', NOW);
+  assert.match(text, /Earlier requests/);
+  assert.ok(text.indexOf('- More fish') < text.indexOf('- No vegetables'));
+  assert.ok(text.trimEnd().endsWith('No rice'));
+  assert.doesNotMatch(text, /No eggs/);
+});
+
+test('combineRequests: skips repeats and requests older than 90 days, and fits 1000 characters', () => {
+  const old = new Date(NOW - 91 * 24 * 60 * 60 * 1000).toISOString();
+  const rows = [
+    { status: 'done', notes: 'no rice', created_at: minutesAgo(5) },
+    { status: 'done', notes: 'No dairy', created_at: old },
+  ];
+  assert.equal(combineRequests(rows, 'No rice', NOW), 'No rice');
+  const long = Array.from({ length: 4 }, (_, i) => ({ status: 'done', notes: `${i} ${'x'.repeat(400)}`, created_at: minutesAgo(10 + i) }));
+  const text = combineRequests(long, 'No rice', NOW);
+  assert.ok(text.length <= 1000);
+  assert.ok(text.trimEnd().endsWith('No rice'));
+  assert.match(text, /- 0 x/, 'the newest earlier request is kept first');
+});
+
+test('second change: the build gets the first request too, the row keeps only the new one', async () => {
+  const adminDB = fakeDB({
+    meal_plan_regenerations: [{ id: 'r-old', user_code: 'U1', notes: 'No vegetables', status: 'done', created_at: minutesAgo(3) }],
+  });
+  const calls = [];
+  const sched = manualScheduler();
+  await requestRegeneration('U1', 'No rice', {
+    adminDB,
+    generate: async (userCode, notes) => { calls.push(notes); },
+    schedule: sched.schedule,
+    now: () => NOW,
+  });
+  await sched.flush();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /- No vegetables/);
+  assert.ok(calls[0].trimEnd().endsWith('No rice'));
+  const saved = adminDB.tables.meal_plan_regenerations.find((r) => r.id !== 'r-old');
+  assert.equal(saved.notes, 'No rice');
 });

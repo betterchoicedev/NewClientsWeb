@@ -18,6 +18,11 @@ const PENDING_TIMEOUT_MS = 10 * 60 * 1000;
 const NOTES_MIN_LENGTH = 3;
 const NOTES_MAX_LENGTH = 1000;
 const ERROR_MAX_LENGTH = 500;
+// Earlier finished requests travel with each new one, so a second change keeps the first.
+const REQUEST_MEMORY_MS = 90 * 24 * 60 * 60 * 1000;
+const REQUEST_MEMORY_COUNT = 4;
+// The AI step reads at most this many characters of notes (ai.service CLIENT_NOTES_MAX_LENGTH).
+const COMBINED_NOTES_MAX_LENGTH = 1000;
 const TABLE = 'meal_plan_regenerations';
 // Providers with these roles are the company default every normal signup gets, not a dietitian.
 const DEFAULT_PROVIDER_ROLES = new Set(['company_manager', 'sys_admin']);
@@ -65,10 +70,49 @@ function summarizeRegenerations(rows, nowMs = Date.now()) {
   };
 }
 
+/**
+ * The notes the plan is built with: the new request, plus the client's earlier finished
+ * requests (newest {@link REQUEST_MEMORY_COUNT}, last {@link REQUEST_MEMORY_MS}), so "no rice"
+ * after "no vegetables" keeps both. The newest request wins where they disagree.
+ */
+function combineRequests(rows, newNotes, nowMs = Date.now()) {
+  const latest = String(newNotes || '').trim();
+  const seen = new Set([latest.toLowerCase()]);
+  const earlier = [];
+  const list = (Array.isArray(rows) ? [...rows] : [])
+    .filter((r) => r && r.status === 'done' && typeof r.notes === 'string' && r.notes.trim())
+    .filter((r) => {
+      const created = Date.parse(r.created_at);
+      return Number.isFinite(created) && nowMs - created <= REQUEST_MEMORY_MS;
+    })
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  for (const row of list) {
+    const text = row.notes.trim();
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    earlier.push(text);
+    if (earlier.length >= REQUEST_MEMORY_COUNT) break;
+  }
+  if (!earlier.length) return latest;
+
+  const build = (items) => [
+    'Earlier requests (still apply unless the newest request says otherwise):',
+    ...items.map((t) => `- ${t}`),
+    '',
+    'Newest request:',
+    latest,
+  ].join('\n');
+  // Oldest first; drop the oldest until it fits what the AI step reads.
+  const items = earlier.reverse();
+  while (items.length && build(items).length > COMBINED_NOTES_MAX_LENGTH) items.shift();
+  return items.length ? build(items) : latest;
+}
+
 async function loadRows(userCode, adminDB) {
   const { data, error } = await adminDB
     .from(TABLE)
-    .select('id, status, created_at')
+    .select('id, status, created_at, notes')
     .eq('user_code', userCode)
     .order('created_at', { ascending: false })
     .limit(50);
@@ -224,8 +268,10 @@ async function requestRegeneration(userCode, rawNotes, deps = {}) {
   if (insertError) throw insertError;
   if (!inserted?.id) throw new Error('Failed to record the request');
 
+  // The row keeps only the new request; the build also gets the earlier ones.
+  const buildNotes = combineRequests(rows, notes, nowMs);
   schedule(() => {
-    void runRegeneration({ id: inserted.id, userCode, notes }, { adminDB, generate });
+    void runRegeneration({ id: inserted.id, userCode, notes: buildNotes }, { adminDB, generate });
   });
 
   return { id: inserted.id, remaining: summary.remaining - 1 };
@@ -237,6 +283,7 @@ module.exports = {
   NOTES_MIN_LENGTH,
   NOTES_MAX_LENGTH,
   normalizeNotes,
+  combineRequests,
   summarizeRegenerations,
   checkRegenerationAllowed,
   getRegenerationStatus,
