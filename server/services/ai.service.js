@@ -705,16 +705,18 @@ async function createAndSaveOnboardingMealPlanForUser(userId, fallbackUserCode, 
 
     let previousMealTitles = [];
     if (replaceActive) {
+      // A client with week menus has several active plans; the new plan should differ from all of them.
       const { data: activePlans, error: activePlansError } = await clientDB
         .from('client_meal_plans')
         .select('id, dietitian_meal_plan, client_edited_meal_plan')
         .eq('user_code', resolvedUserCode)
         .eq('active', true)
-        .order('created_at', { ascending: false })
-        .limit(1);
+        .order('created_at', { ascending: true })
+        .limit(4);
       if (activePlansError) throw activePlansError;
-      const prev = activePlans?.[0];
-      if (prev) previousMealTitles = summarizeMealPlanTitles(prev.client_edited_meal_plan || prev.dietitian_meal_plan).slice(0, 20);
+      previousMealTitles = (activePlans || [])
+        .flatMap((prev) => summarizeMealPlanTitles(prev.client_edited_meal_plan || prev.dietitian_meal_plan))
+        .slice(0, 30);
     } else {
       const { data: existingPlans, error: existingPlansError } = await clientDB
         .from('client_meal_plans')
@@ -842,6 +844,11 @@ async function createAndSaveOnboardingMealPlanForUser(userId, fallbackUserCode, 
     }
 
     console.log('✅ Async meal plan generated for user_code:', resolvedUserCode, 'language:', userLanguage);
+    // More menus for the other days of the week, in the background (off unless MEAL_PLAN_WEEK_MENUS is set).
+    if (deps.scheduleWeekMenus !== false) {
+      const scheduleWeek = deps.scheduleWeekMenus || require('./meal-plan-week').scheduleWeekMenus;
+      scheduleWeek(resolvedUserCode, planId, { clientDB, adminDB });
+    }
     return { planId };
   } catch (error) {
     if (throwOnError) throw error;
@@ -864,6 +871,7 @@ module.exports = {
   buildImageAnalysisResponseBody,
   generateUpdatedMealPlan,
   createAndSaveOnboardingMealPlanForUser,
+  legacyMealPlanTarget,
   summarizeMealPlanTitles,
   buildClientNotesMealPlanPrompt,
   applyClientNotesToMealPlan,

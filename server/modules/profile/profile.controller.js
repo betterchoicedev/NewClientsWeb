@@ -1,4 +1,3 @@
-const { randomUUID } = require('crypto');
 const { openAIClientConfig, createChatWithFallback } = require('../../services/llmProvider');
 const { clientDB, adminDB } = require('../../config/db');
 const { claimNumber } = require('../../services/phone-claim');
@@ -6,6 +5,8 @@ const { parseTimeToFloat } = require('../../utils/helpers');
 const { formatCityLabelForQuery } = require('../../utils/cityDisplay');
 const { getMealRecommendationForCalories } = require('../../utils/mealStructure');
 const { generateUpdatedMealPlan, createAndSaveOnboardingMealPlanForUser } = require('../../services/ai.service');
+const { scheduleWeekMenus, hideWeekMenusBehindDietitianPlan } = require('../../services/meal-plan-week');
+const { loadOwnPlan, saveClientEditToChat, clearClientEditInChat } = require('../../services/client-plan-edits');
 const { formatMacrosGramStrings, normalizeMealPlanForDb, normalizeChatUserPayloadForDb } = require('../../utils/nutritionFormats');
 
 // ─── Resolve user_code helper ─────────────────────────────────────────────────
@@ -650,9 +651,10 @@ async function getProfileMealPlan(req, res) {
   try {
     const { userCode } = req.query;
     if (!userCode) return res.status(400).json({ error: 'User code is required' });
+    if (userCode !== req.userCode) return res.status(403).json({ error: 'Forbidden' });
     const { data, error } = await clientDB.from('client_meal_plans').select('*').eq('user_code', userCode).eq('active', true).order('created_at', { ascending: false });
     if (error && error.code !== 'PGRST116') throw error;
-    res.json({ data: data || [] });
+    res.json({ data: hideWeekMenusBehindDietitianPlan(data || []) });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -660,39 +662,18 @@ async function getProfileMealPlan(req, res) {
 
 async function clearEditedMealPlan(req, res) {
   try {
-    const { planId, selectedDay } = req.body;
+    const { planId } = req.body;
     if (!planId) return res.status(400).json({ error: 'Plan ID is required' });
 
-    const { data: planData, error: planFetchError } = await clientDB.from('client_meal_plans').select('id, user_code, meal_plan_name').eq('id', planId).single();
-    if (planFetchError || !planData) return res.status(404).json({ error: 'Plan not found' });
+    // The app still sends selectedDay; it is no longer needed, the plan's own rows are found by id.
+    const planData = await loadOwnPlan(clientDB, planId, req.userCode);
+    if (!planData) return res.status(404).json({ error: 'Plan not found' });
 
     const { error } = await clientDB.from('client_meal_plans').update({ client_edited_meal_plan: null, edited_plan_date: null }).eq('id', planId);
     if (error) throw error;
 
-    if (adminDB) {
-      const now = new Date().toISOString();
-      const selectedDayNumber = Number.isInteger(selectedDay) ? selectedDay : Number(selectedDay);
-
-      const { data: activePlans, error: activePlansError } = await adminDB.from('meal_plans_and_schemas').select('id, active_days, created_at').eq('user_code', planData.user_code).eq('record_type', 'meal_plan').eq('status', 'active').order('created_at', { ascending: false });
-      if (activePlansError) throw activePlansError;
-
-      const latestActivePlan = Array.isArray(activePlans) && activePlans.length > 0 ? activePlans[0] : null;
-      const planToDelete = Array.isArray(activePlans) ? activePlans.find((plan) => {
-        if (!Number.isInteger(selectedDayNumber) || selectedDayNumber < 0 || selectedDayNumber > 6) return false;
-        if (!Array.isArray(plan.active_days) || plan.active_days.length === 0) return true;
-        return plan.active_days.includes(selectedDayNumber);
-      }) || latestActivePlan : null;
-
-      if (planToDelete?.id) {
-        const { error: deleteError } = await adminDB.from('meal_plans_and_schemas').delete().eq('id', planToDelete.id);
-        if (deleteError) throw deleteError;
-      }
-
-      const { data: previousPlan } = await adminDB.from('meal_plans_and_schemas').select('id').eq('user_code', planData.user_code).eq('record_type', 'meal_plan').eq('meal_plan_name', planData.meal_plan_name).neq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle();
-      if (previousPlan?.id) {
-        await adminDB.from('meal_plans_and_schemas').update({ status: 'active', active_from: now, active_until: null, updated_at: now }).eq('id', previousPlan.id);
-      }
-    }
+    // The original menu is never deleted; only the copy an edit made is.
+    if (adminDB) await clearClientEditInChat({ adminDB, plan: planData });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -701,26 +682,22 @@ async function clearEditedMealPlan(req, res) {
 
 async function saveEditedMealPlan(req, res) {
   try {
-    const { planId, mealPlan, userCode } = req.body;
+    const { planId, mealPlan } = req.body;
     if (!planId || !mealPlan) return res.status(400).json({ error: 'Plan ID and meal plan data are required' });
 
     const today = new Date().toISOString();
-    const { data: planData, error: planError } = await clientDB.from('client_meal_plans').select('user_code, dietitian_meal_plan, client_edited_meal_plan').eq('id', planId).single();
-    if (planError) throw planError;
+    const planData = await loadOwnPlan(clientDB, planId, req.userCode);
+    if (!planData) return res.status(404).json({ error: 'Plan not found' });
 
     const normalizedMealPlan = normalizeMealPlanForDb(mealPlan);
 
     const { error: clientMealPlanError } = await clientDB.from('client_meal_plans').update({ client_edited_meal_plan: normalizedMealPlan, edited_plan_date: today }).eq('id', planId);
     if (clientMealPlanError) throw clientMealPlanError;
 
-    if (adminDB && planData) {
-      const userCodeToUse = userCode || planData.user_code;
-      const { data: schemaPlan } = await adminDB.from('meal_plans_and_schemas').select('id, client_edited_meal_plan').eq('user_code', userCodeToUse).eq('record_type', 'meal_plan').eq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle();
-
-      if (schemaPlan) {
-        const updateField = schemaPlan.client_edited_meal_plan ? 'client_edited_meal_plan' : 'dietitian_meal_plan';
-        await adminDB.from('meal_plans_and_schemas').update({ [updateField]: normalizedMealPlan, updated_at: today }).eq('id', schemaPlan.id);
-      }
+    if (adminDB) {
+      const userCodeToUse = planData.user_code;
+      // The edit reaches the Chat DB as a copy; the original menu stays for "Reset".
+      await saveClientEditToChat({ adminDB, plan: planData, menu: normalizedMealPlan, now: today });
 
       const { data: chatUser } = await adminDB.from('chat_users').select('id').eq('user_code', userCodeToUse).maybeSingle();
       if (chatUser) await adminDB.from('chat_users').update({ meal_plan: normalizedMealPlan, updated_at: today }).eq('id', chatUser.id);
@@ -733,17 +710,17 @@ async function saveEditedMealPlan(req, res) {
 
 async function aiUpdateMealPlan(req, res) {
   try {
-    const { planId, userCode, requestText, selectedDay, overwriteEditedPlan = false } = req.body;
+    const { planId, requestText, overwriteEditedPlan = false } = req.body;
     if (!planId || !requestText || !String(requestText).trim()) return res.status(400).json({ error: 'planId and requestText are required' });
     if (!adminDB) return res.status(500).json({ error: 'Chat database not configured' });
 
-    const { data: planData, error: planError } = await clientDB.from('client_meal_plans').select('id, user_code, meal_plan_name, dietitian_id, daily_total_calories, macros_target, active_days, dietitian_meal_plan, client_edited_meal_plan, ai_plan_change_used, ai_plan_change_used_at').eq('id', planId).single();
-    if (planError || !planData) return res.status(404).json({ error: 'Meal plan not found' });
+    const planData = await loadOwnPlan(clientDB, planId, req.userCode, 'dietitian_meal_plan, client_edited_meal_plan, ai_plan_change_used, ai_plan_change_used_at');
+    if (!planData) return res.status(404).json({ error: 'Meal plan not found' });
 
     if (planData.ai_plan_change_used) return res.status(403).json({ error: 'AI meal plan change already used', code: 'AI_MEAL_PLAN_CHANGE_LIMIT_REACHED', usedAt: planData.ai_plan_change_used_at || null });
     if (planData.client_edited_meal_plan && !overwriteEditedPlan) return res.status(409).json({ error: 'Existing edited meal plan will be overwritten', requiresConfirmation: true });
 
-    const resolvedUserCode = userCode || planData.user_code;
+    const resolvedUserCode = planData.user_code;
     const baseMealPlan = planData.client_edited_meal_plan || planData.dietitian_meal_plan;
     if (!baseMealPlan) return res.status(400).json({ error: 'No base meal plan found to update' });
 
@@ -773,31 +750,8 @@ async function aiUpdateMealPlan(req, res) {
     const { error: saveMainError } = await clientDB.from('client_meal_plans').update({ client_edited_meal_plan: updatedMealPlan, edited_plan_date: now, ai_plan_change_used: true, ai_plan_change_used_at: now, updated_at: now }).eq('id', planId);
     if (saveMainError) throw saveMainError;
 
-    const { data: activePlans } = await adminDB.from('meal_plans_and_schemas').select('id, schema, active_days').eq('user_code', resolvedUserCode).eq('record_type', 'meal_plan').eq('status', 'active').order('created_at', { ascending: false });
-
-    const latestActivePlan = Array.isArray(activePlans) && activePlans.length > 0 ? activePlans[0] : null;
-    const selectedDayNumber = Number.isInteger(selectedDay) ? selectedDay : Number(selectedDay);
-    const planToExpire = Array.isArray(activePlans) ? activePlans.find((plan) => {
-      if (!Number.isInteger(selectedDayNumber) || selectedDayNumber < 0 || selectedDayNumber > 6) return false;
-      if (!Array.isArray(plan.active_days) || plan.active_days.length === 0) return true;
-      return plan.active_days.includes(selectedDayNumber);
-    }) || latestActivePlan : null;
-
-    if (planToExpire?.id) {
-      const { error: deactivateError } = await adminDB.from('meal_plans_and_schemas').update({ status: 'expired', active_until: now, updated_at: now }).eq('id', planToExpire.id);
-      if (deactivateError) throw deactivateError;
-    }
-
-    const newMealPlanId = randomUUID();
-    const { error: createActiveError } = await adminDB.from('meal_plans_and_schemas').insert({
-      id: newMealPlanId, record_type: 'meal_plan', dietitian_id: planData.dietitian_id || null,
-      user_code: resolvedUserCode, meal_plan_name: planData.meal_plan_name || 'Updated Meal Plan',
-      schema: latestActivePlan?.schema || null, meal_plan: updatedMealPlan, status: 'active',
-      active_from: now, active_days: planData.active_days || null,
-      daily_total_calories: planData.daily_total_calories || null,
-      macros_target: planData.macros_target || null, created_at: now, updated_at: now,
-    });
-    if (createActiveError) throw createActiveError;
+    // Same rule as a hand edit: one copy carries the edit, the original stays for "Reset".
+    await saveClientEditToChat({ adminDB, plan: planData, menu: updatedMealPlan, now });
 
     res.json({ success: true, mealPlan: updatedMealPlan });
   } catch (error) {
@@ -1060,6 +1014,8 @@ async function createMealPlan(req, res) {
   try {
     const { planId, userCode, mealPlanName, template, menuData, dailyCalories, macros } = req.body;
     if (!planId || !userCode || !mealPlanName || !menuData) return res.status(400).json({ error: 'Missing required fields' });
+    // The signed-in client can only create plans for themselves (the route also checks this).
+    if (!req.userCode || userCode !== req.userCode) return res.status(403).json({ error: 'Forbidden' });
     if (!adminDB) return res.status(500).json({ error: 'Chat database not configured' });
     const now = new Date().toISOString();
     const normalizedMenu = normalizeMealPlanForDb(menuData);
@@ -1081,6 +1037,9 @@ async function createMealPlan(req, res) {
       await adminDB.from('meal_plans_and_schemas').delete().eq('id', planId);
       throw mainError;
     }
+    // More menus for the other days of the week, in the background, for the signed-in client's
+    // own plan only (off unless MEAL_PLAN_WEEK_MENUS is set).
+    scheduleWeekMenus(userCode, planId, { clientDB, adminDB });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
