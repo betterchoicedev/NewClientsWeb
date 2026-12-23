@@ -809,6 +809,7 @@ async function createAndSaveOnboardingMealPlanForUser(userId, fallbackUserCode, 
       meal_plan_name: mealPlanName, schema, meal_plan: menuData,
       status: 'active', daily_total_calories: dailyCalories, macros_target: macrosTarget,
       active_from: now, created_at: now, updated_at: now,
+      ...(deps.scheduleWeekMenus !== false ? require('./meal-plan-week').weekMenusOwed(resolvedUserCode, now) : {}),
     });
     if (secondaryError) throw secondaryError;
 

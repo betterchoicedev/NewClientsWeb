@@ -5,7 +5,7 @@ const { parseTimeToFloat } = require('../../utils/helpers');
 const { formatCityLabelForQuery } = require('../../utils/cityDisplay');
 const { getMealRecommendationForCalories } = require('../../utils/mealStructure');
 const { generateUpdatedMealPlan, createAndSaveOnboardingMealPlanForUser } = require('../../services/ai.service');
-const { scheduleWeekMenus, hideWeekMenusBehindDietitianPlan } = require('../../services/meal-plan-week');
+const { scheduleWeekMenus, weekMenusOwed, catchUpWeekMenus, hideWeekMenusBehindDietitianPlan } = require('../../services/meal-plan-week');
 const { loadOwnPlan, saveClientEditToChat, clearClientEditInChat } = require('../../services/client-plan-edits');
 const { formatMacrosGramStrings, normalizeMealPlanForDb, normalizeChatUserPayloadForDb } = require('../../utils/nutritionFormats');
 
@@ -655,6 +655,8 @@ async function getProfileMealPlan(req, res) {
     const { data, error } = await clientDB.from('client_meal_plans').select('*').eq('user_code', userCode).eq('active', true).order('created_at', { ascending: false });
     if (error && error.code !== 'PGRST116') throw error;
     res.json({ data: hideWeekMenusBehindDietitianPlan(data || []) });
+    // A week of menus that was promised but cut off is made again, in the background.
+    void catchUpWeekMenus(userCode, data, { clientDB, adminDB });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -1025,6 +1027,7 @@ async function createMealPlan(req, res) {
       id: planId, record_type: 'meal_plan', user_code: userCode, meal_plan_name: mealPlanName,
       schema: template, meal_plan: normalizedMenu, status: 'active', daily_total_calories: dailyCalories,
       macros_target: macrosTarget, active_from: now, created_at: now, updated_at: now,
+      ...weekMenusOwed(userCode, now),
     });
     if (secondaryError) throw secondaryError;
 

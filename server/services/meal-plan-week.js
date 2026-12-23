@@ -17,6 +17,9 @@
  * that knows which foods usually carry each allergen, then a second AI pass over the
  * finished menu. Both fail closed.
  *
+ * A run that is cut off (the server stopped) is made again when the client next opens their
+ * plan: see week-menu-mark.js and catchUpWeekMenus.
+ *
  * Off unless MEAL_PLAN_WEEK_MENUS is set: "on" for everyone, or a comma list of user codes.
  */
 
@@ -27,6 +30,7 @@ const { clientFoodRules, FOOD_SAFETY_RULE } = require('../utils/clientFoodRules'
 const { calculateMainTotalsFromMeals } = require('../utils/helpers');
 const { postChatCompletion, chatTarget } = require('./llmProvider');
 const { legacyMealPlanTarget } = require('./ai.service');
+const weekMark = require('./week-menu-mark');
 const {
   allergyItems,
   limitationItems,
@@ -308,12 +312,44 @@ async function loadBasePlan(userCode, basePlanId, { clientDB }) {
   if (base.client_edited_meal_plan) return { skipped: 'client_edited' };
   const menu = base.dietitian_meal_plan;
   if (!Array.isArray(menu?.meals) || menu.meals.length === 0) return { skipped: 'empty_plan' };
+  // The client brought this plan themselves ("Import my meal plan"); it is not ours to vary.
+  if (menu.source === 'client_import') return { skipped: 'imported_plan' };
   return { base };
 }
 
 async function must(query) {
   const { error } = await query;
   if (error) throw error;
+}
+
+/** Takes a half-saved week back out: exactly the plans one run made, then the first menu is every day again. */
+async function removeWeek(userCode, basePlanId, menuIds, { clientDB, adminDB }) {
+  for (const id of menuIds) {
+    await must(clientDB.from('client_meal_plans').delete().eq('id', id).eq('user_code', userCode));
+    await must(adminDB.from('meal_plans_and_schemas').delete().eq('id', id).eq('user_code', userCode));
+  }
+  await must(clientDB.from('client_meal_plans').update({ active_days: null }).eq('id', basePlanId));
+  await must(adminDB.from('meal_plans_and_schemas').update({ active_days: null }).eq('id', basePlanId));
+}
+
+/** A server stopped between two inserts: clear what it left, so the week can be made again. */
+async function clearHalfSavedWeek(userCode, basePlanId, { clientDB, adminDB, nowMs }) {
+  if (!basePlanId) return;
+  const mark = weekMark.readMark(await weekMark.readRow(adminDB, basePlanId));
+  if (!mark?.menu_ids?.length || weekMark.isClosed(mark) || weekMark.isHeld(mark, nowMs)) return;
+  const held = await weekMark.claim(adminDB, basePlanId, nowMs, { cleanup: true });
+  if (held.skipped) return;
+  const { data: client, error } = await clientDB
+    .from('client_meal_plans').select('id, active, active_days').eq('id', basePlanId).eq('user_code', userCode).maybeSingle();
+  if (error && error.code !== 'PGRST116') throw error;
+  // The first menu's weekdays are saved last, so when they are there the whole week is.
+  if (client && hasDays(client)) {
+    await weekMark.release(adminDB, basePlanId, held.token, 'done');
+    return;
+  }
+  // "Change my plan" retired this plan in the meantime; its extra menus were retired with it.
+  if (client?.active) await removeWeek(userCode, basePlanId, mark.menu_ids, { clientDB, adminDB });
+  await weekMark.release(adminDB, basePlanId, held.token, 'waiting');
 }
 
 /**
@@ -330,8 +366,12 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
     return { skipped: 'queued' };
   }
   inFlight.add(userCode);
+  const nowMs = () => (deps.now ? deps.now() : new Date()).getTime();
+  let held = null; // { planId, token } while this run owns the plan's note
+  let outcome = 'waiting';
 
   try {
+    await clearHalfSavedWeek(userCode, basePlanId, { clientDB, adminDB, nowMs: nowMs() });
     const first = await loadBasePlan(userCode, basePlanId, { clientDB });
     if (first.skipped) return first;
     const base = first.base;
@@ -348,6 +388,11 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
       .maybeSingle();
     if (chatRowError && chatRowError.code !== 'PGRST116') throw chatRowError;
     if (!chatRow || chatRow.status !== 'active') return { skipped: 'chat_row_missing' };
+
+    // One run at a time across all servers.
+    const taken = await weekMark.claim(adminDB, base.id, nowMs());
+    if (taken.skipped) return taken;
+    held = { planId: base.id, token: taken.token };
 
     const { data: profileRow, error: profileError } = await adminDB
       .from('chat_users')
@@ -427,23 +472,18 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
     const layout = weekLayout(1 + variants.length);
     const now = (deps.now ? deps.now() : new Date()).toISOString();
     const baseName = base.meal_plan_name || 'Meal Plan';
-    const saved = [];
+    const menuIds = variants.map(() => randomUUID());
 
-    const undo = async () => {
-      for (const id of saved) {
-        await clientDB.from('client_meal_plans').delete().eq('id', id);
-        await adminDB.from('meal_plans_and_schemas').delete().eq('id', id);
-      }
-      await clientDB.from('client_meal_plans').update({ active_days: null }).eq('id', base.id);
-      await adminDB.from('meal_plans_and_schemas').update({ active_days: null }).eq('id', base.id);
-    };
+    // Written before the first insert, and only if this run still owns the plan.
+    if (!(await weekMark.updateHeld(adminDB, base.id, held.token, { menu_ids: menuIds }))) {
+      return { skipped: 'running_elsewhere' };
+    }
 
     try {
       for (let i = 0; i < variants.length; i += 1) {
-        const id = randomUUID();
+        const id = menuIds[i];
         const name = `${baseName} (menu ${i + 2})`;
         const days = layout[i + 1];
-        saved.push(id);
         await must(adminDB.from('meal_plans_and_schemas').insert({
           id, record_type: 'meal_plan', user_code: userCode, meal_plan_name: name,
           schema: chatRow.schema ?? null, meal_plan: variants[i], status: 'active',
@@ -457,16 +497,22 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
           active_days: days, created_at: now, updated_at: now,
         }));
       }
-      await must(clientDB.from('client_meal_plans').update({ active_days: layout[0], updated_at: now }).eq('id', base.id));
+      // The client's copy last: once it has weekdays, the week is complete.
       await must(adminDB.from('meal_plans_and_schemas').update({ active_days: layout[0], updated_at: now }).eq('id', base.id));
+      await must(clientDB.from('client_meal_plans').update({ active_days: layout[0], updated_at: now }).eq('id', base.id));
     } catch (e) {
-      await undo().catch((undoError) => console.error('❌ Week menus: undo failed for user_code', userCode, undoError?.message || undoError));
+      await removeWeek(userCode, base.id, menuIds, { clientDB, adminDB }).catch((undoError) => console.error('❌ Week menus: undo failed for user_code', userCode, undoError?.message || undoError));
       throw e;
     }
 
+    outcome = 'done';
     console.log(`✅ Week menus saved for user_code ${userCode}: ${1 + variants.length} menus`);
-    return { menus: 1 + variants.length, planIds: [base.id, ...saved] };
+    return { menus: 1 + variants.length, planIds: [base.id, ...menuIds] };
   } finally {
+    if (held) {
+      await weekMark.release(adminDB, held.planId, held.token, outcome)
+        .catch((e) => console.error('❌ Week menus: note not closed for user_code', userCode, e?.message || e));
+    }
     inFlight.delete(userCode);
     if (queued.has(userCode)) {
       const nextPlanId = queued.get(userCode);
@@ -502,6 +548,49 @@ function scheduleWeekMenus(userCode, basePlanId, deps = {}) {
 }
 
 /**
+ * What to store in change_log when a new AI plan is saved: the note that a week is owed, or
+ * nothing when the switch does not allow this client.
+ */
+function weekMenusOwed(userCode, at, env = process.env) {
+  return weekMenusEnabledFor(userCode, env) ? { change_log: [weekMark.newMark(at)] } : {};
+}
+
+const LOOK_AGAIN_MS = 2 * 60 * 1000;
+const lastLook = new Map();
+
+/**
+ * Called when the client opens their plan, with the active plans just read. When a week was
+ * promised and its build was cut off, it is made again in the background. Never throws and
+ * never delays the caller. → a promise of what happened when it looked, else null.
+ */
+function catchUpWeekMenus(userCode, plans, deps = {}) {
+  if (!weekMenusEnabledFor(userCode, deps.env || process.env)) return null;
+  if (!deps.clientDB || !deps.adminDB || inFlight.has(userCode)) return null;
+  const rows = Array.isArray(plans) ? plans : [];
+  const isAiRow = (p) => !p?.dietitian_id && p?.original_meal_plan_id != null && p.original_meal_plan_id === p.id;
+  if (!rows.length || !rows.every(isAiRow)) return null;
+  // The first menu has no weekdays until the whole week is saved.
+  const waiting = rows.filter((p) => !hasDays(p) && !p.client_edited_meal_plan);
+  if (waiting.length !== 1) return null;
+
+  const nowMs = (deps.now ? deps.now() : new Date()).getTime();
+  if (nowMs - (lastLook.get(userCode) || 0) < LOOK_AGAIN_MS) return null;
+  if (lastLook.size > 5000) lastLook.clear();
+  lastLook.set(userCode, nowMs);
+
+  const planId = waiting[0].id;
+  return (async () => {
+    const mark = weekMark.readMark(await weekMark.readRow(deps.adminDB, planId));
+    if (!weekMark.isOwed(mark, nowMs)) return { skipped: 'not_owed' };
+    console.log(`ℹ️ Week menus made again for user_code ${userCode}: the last build was cut off`);
+    return makeWeekMenus(userCode, planId, deps);
+  })().catch((e) => {
+    console.error('❌ Week menus catch-up failed for user_code', userCode, e?.message || e);
+    return { skipped: 'failed' };
+  });
+}
+
+/**
  * What the app should get from the client's active plans. When a dietitian's plan is active
  * next to AI week menus, the week menus step aside (they carry weekdays, so they would
  * otherwise win over a dietitian's every-day plan). Anything else is returned as it is.
@@ -527,5 +616,7 @@ module.exports = {
   requestVariantMenu,
   makeWeekMenus,
   scheduleWeekMenus,
+  weekMenusOwed,
+  catchUpWeekMenus,
   hideWeekMenusBehindDietitianPlan,
 };
