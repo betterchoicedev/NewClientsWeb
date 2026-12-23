@@ -495,3 +495,36 @@ test('a plan made at sign-up asks for a week too, and a skipped build asks for n
   await createAndSaveOnboardingMealPlanForUser(null, 'U1', deps);
   assert.equal(weekCalls.length, 1);
 });
+
+test('a newer plan that arrives mid-build gets its own week once the running build ends', async () => {
+  const { clientDB, adminDB } = world();
+  const jobs = [];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let call = 0;
+  const requestVariant = async () => {
+    call += 1;
+    if (call <= 2) await gate; // the first build waits here
+    return call % 2 === 1 ? MENU_B : MENU_C;
+  };
+  const deps = { clientDB, adminDB, requestVariant, allowed: async () => true, schedule: (fn) => jobs.push(fn) };
+
+  const first = makeWeekMenus('U1', 'plan-a', deps);
+  await new Promise((r) => setImmediate(r));
+
+  // "Change my plan" replaces plan-a with plan-b while the first build runs.
+  clientDB.tables.client_meal_plans = [basePlanRow({ id: 'plan-b', original_meal_plan_id: 'plan-b' })];
+  adminDB.tables.meal_plans_and_schemas = [chatPlanRow({ id: 'plan-b' })];
+  const second = await makeWeekMenus('U1', 'plan-b', deps);
+  assert.deepEqual(second, { skipped: 'queued' });
+
+  release();
+  assert.deepEqual(await first, { skipped: 'plan_changed' });
+  assert.equal(jobs.length, 1, 'the newer plan was scheduled again');
+  jobs.shift()();
+  for (let i = 0; i < 20 && !(clientDB.tables.client_meal_plans || []).some((p) => p.id !== 'plan-b'); i += 1) {
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.equal(clientDB.tables.client_meal_plans.length, 3);
+  assert.deepEqual(daysOf(clientDB, 'client_meal_plans', 'plan-b'), [0, 3, 5]);
+});

@@ -45,6 +45,9 @@ const CALORIE_TOLERANCE = 0.1;
 const CALORIE_TOLERANCE_MIN_KCAL = 150;
 
 const inFlight = new Set();
+// A newer plan that arrived while a week was being made: user code → plan id. When the
+// running build ends (it drops its own result as plan_changed), the week is made again for it.
+const queued = new Map();
 
 // ── Switch ────────────────────────────────────────────────────────────────────
 
@@ -293,7 +296,10 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
   const { clientDB, adminDB } = deps;
   const requestVariant = deps.requestVariant || ((input) => requestVariantMenu(input, deps));
   if (!userCode || !clientDB || !adminDB) return { skipped: 'not_configured' };
-  if (inFlight.has(userCode)) return { skipped: 'in_progress' };
+  if (inFlight.has(userCode)) {
+    queued.set(userCode, basePlanId);
+    return { skipped: 'queued' };
+  }
   inFlight.add(userCode);
 
   try {
@@ -424,6 +430,18 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
     return { menus: 1 + variants.length, planIds: [base.id, ...saved] };
   } finally {
     inFlight.delete(userCode);
+    if (queued.has(userCode)) {
+      const nextPlanId = queued.get(userCode);
+      queued.delete(userCode);
+      const schedule = deps.schedule || setImmediate;
+      schedule(() => {
+        makeWeekMenus(userCode, nextPlanId, deps)
+          .then((result) => {
+            if (result?.skipped) console.log(`ℹ️ Week menus skipped for user_code ${userCode}: ${result.skipped}`);
+          })
+          .catch((e) => console.error('❌ Week menus failed for user_code', userCode, e?.message || e));
+      });
+    }
   }
 }
 
