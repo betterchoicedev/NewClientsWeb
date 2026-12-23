@@ -12,8 +12,8 @@
  *   2 menus:  menu 1 Sun Tue Thu Sat · menu 2 Mon Wed Fri
  *
  * It runs after the first menu is saved and never blocks it. When a new menu fails a check
- * (calories, repeated dishes, an allergen) it is dropped; with no good menu the client keeps
- * the single plan, as before. Allergies are checked twice (allergen-check.js): a word check
+ * (calories, repeated dishes, an allergen) it is asked for once more with the reason, then
+ * dropped; with no good menu the client keeps the single plan, as before. Allergies are checked twice (allergen-check.js): a word check
  * that knows which foods usually carry each allergen, then a second AI pass over the
  * finished menu. Both fail closed.
  *
@@ -40,6 +40,8 @@ const WEEK_LAYOUTS = {
   2: [[0, 2, 4, 6], [1, 3, 5]],
 };
 const MAX_EXTRA_MENUS = 2;
+/** Tries per extra menu: a menu that fails a check is asked for once more, with the reason. */
+const TRIES_PER_MENU = 2;
 /** A new menu may miss the daily calories by this share (or 150 kcal, whichever is more). */
 const CALORIE_TOLERANCE = 0.1;
 const CALORIE_TOLERANCE_MIN_KCAL = 150;
@@ -185,9 +187,34 @@ function weekLayout(menuCount) {
   return WEEK_LAYOUTS[menuCount] || null;
 }
 
+/** What to tell the model when its last menu failed a check. '' when there is nothing useful to say. */
+function retryAdvice(verdict, basePlan) {
+  const names = (basePlan?.meals || []).map((m) => String(m?.meal || '').trim());
+  switch (verdict?.reason) {
+    case 'meal_count':
+      return `It did not have the right meals. Return exactly ${names.length} meals, in this order: ${names.join(', ')}.`;
+    case 'missing_main':
+    case 'missing_ingredients':
+    case 'missing_calories':
+      return 'A meal had no main dish, no ingredients or no calories. Fill in every meal completely.';
+    case 'repeated_dishes':
+    case 'same_dish_twice':
+      return 'It repeated dishes. Every dish must be new, and no dish may appear twice.';
+    case 'calories_off':
+      return 'Its daily calories missed the target. Adjust the portions in grams so the main dishes add up to the daily calories.';
+    case 'allergy_word':
+    case 'allergy_check_flagged': {
+      const found = (verdict.hits || []).map((h) => `${h.food} (${h.allergy})`).concat((verdict.problems || []).map((p) => (typeof p === 'string' ? p : JSON.stringify(p))));
+      return `It broke the client's allergies or diet rules${found.length ? `: ${found.slice(0, 10).join('; ')}` : ''}. Use different dishes without these foods.`;
+    }
+    default:
+      return '';
+  }
+}
+
 // ── The model call ────────────────────────────────────────────────────────────
 
-function buildWeekVariantPrompt({ basePlan, avoidLines = [], userProfile = {}, dailyCalories = null, macrosTarget = null }) {
+function buildWeekVariantPrompt({ basePlan, avoidLines = [], userProfile = {}, dailyCalories = null, macrosTarget = null, retryNote = '' }) {
   const systemPrompt = `
 You are an expert clinical dietitian and precise data processor. A client has a daily meal plan and would be bored eating it every day. You receive that plan (the BASE MENU) and write ONE more day's menu for the same client, for a different day of the week. Return it in the required schema.
 
@@ -214,7 +241,7 @@ ${avoidLines.length ? avoidLines.map((t) => `- ${t}`).join('\n') : '(none)'}
 
 BASE MENU:
 ${JSON.stringify(basePlan)}
-
+${retryNote ? `\nYOUR LAST MENU WAS REJECTED:\n${retryNote}\n` : ''}
 INSTRUCTIONS:
 Write one new day's menu for this client: the same meals and targets as the BASE MENU, with different dishes. Return the full plan.
 `;
@@ -355,29 +382,38 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
     const variants = [];
     const avoidLines = dishLines(baseMenu);
     const avoidTitles = dishTitles(baseMenu);
+    const tryOnce = async (retryNote) => {
+      const raw = await requestVariant({ basePlan: baseMenu, avoidLines: [...avoidLines], userProfile, dailyCalories, macrosTarget, retryNote });
+      const variant = tidyVariant(raw, baseMenu);
+      if (!variant) return { ok: false, reason: 'meal_count' };
+      const verdict = checkVariant(variant, baseMenu, { avoidTitles, allergies, dailyCalories });
+      if (!verdict.ok) return verdict;
+      if (allergies.length || limitations.length) {
+        const audit = await auditMenu({ plan: variant, allergies, limitations });
+        if (!audit?.ok) return { ok: false, reason: audit?.reason || 'allergy_check_failed', problems: audit?.problems };
+      }
+      return { ok: true, variant };
+    };
     for (let i = 0; i < MAX_EXTRA_MENUS; i += 1) {
-      try {
-        const raw = await requestVariant({ basePlan: baseMenu, avoidLines: [...avoidLines], userProfile, dailyCalories, macrosTarget });
-        const variant = tidyVariant(raw, baseMenu);
-        const verdict = variant
-          ? checkVariant(variant, baseMenu, { avoidTitles, allergies, dailyCalories })
-          : { ok: false, reason: 'meal_count' };
-        if (!verdict.ok) {
-          console.warn(`⚠️ Week menu ${i + 2} dropped for user_code ${userCode}: ${verdict.reason}`);
-          continue;
+      let retryNote = '';
+      for (let attempt = 1; attempt <= TRIES_PER_MENU; attempt += 1) {
+        // A newer plan arrived: this week would be thrown away, so stop asking for menus.
+        if (queued.has(userCode)) break;
+        let result;
+        try {
+          result = await tryOnce(retryNote);
+        } catch (e) {
+          result = { ok: false, reason: `failed: ${e?.message || e}` };
         }
-        if (allergies.length || limitations.length) {
-          const audit = await auditMenu({ plan: variant, allergies, limitations });
-          if (!audit?.ok) {
-            console.warn(`⚠️ Week menu ${i + 2} dropped for user_code ${userCode}: ${audit?.reason || 'allergy_check_failed'}`);
-            continue;
-          }
+        if (result.ok) {
+          variants.push(result.variant);
+          avoidLines.push(...dishLines(result.variant));
+          avoidTitles.push(...dishTitles(result.variant));
+          break;
         }
-        variants.push(variant);
-        avoidLines.push(...dishLines(variant));
-        avoidTitles.push(...dishTitles(variant));
-      } catch (e) {
-        console.warn(`⚠️ Week menu ${i + 2} failed for user_code ${userCode}:`, e?.message || e);
+        const last = attempt === TRIES_PER_MENU;
+        console.warn(`⚠️ Week menu ${i + 2} ${last ? 'dropped' : 'will be tried again'} for user_code ${userCode}: ${result.reason}`);
+        retryNote = retryAdvice(result, baseMenu);
       }
     }
     if (!variants.length) return { menus: 1, planIds: [base.id] };
@@ -483,6 +519,7 @@ module.exports = {
   dishLines,
   tidyVariant,
   checkVariant,
+  retryAdvice,
   weekLayout,
   buildWeekVariantPrompt,
   requestVariantMenu,
