@@ -16,6 +16,10 @@ const {
 } = require('../services/meal-plan-week');
 const { createAndSaveOnboardingMealPlanForUser } = require('../services/ai.service');
 
+// Quiet: on Node 20 a lot of console output can break the test runner's own messages
+// ("Unable to deserialize cloned data"), which failed the deploy of a passing file.
+for (const method of ['log', 'warn', 'error']) console[method] = () => {};
+
 // ── In-memory Supabase stand-in (same shape as mealPlanRegeneration.test.js) ──
 
 let idSeq = 0;
