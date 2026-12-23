@@ -23,6 +23,7 @@
 const { randomUUID } = require('crypto');
 const { mealPlanSchema } = require('../utils/constants');
 const { normalizeMealPlanForDb } = require('../utils/nutritionFormats');
+const { clientFoodRules, FOOD_SAFETY_RULE } = require('../utils/clientFoodRules');
 const { calculateMainTotalsFromMeals } = require('../utils/helpers');
 const { postChatCompletion, chatTarget } = require('./llmProvider');
 const { legacyMealPlanTarget } = require('./ai.service');
@@ -219,13 +220,14 @@ function buildWeekVariantPrompt({ basePlan, avoidLines = [], userProfile = {}, d
 You are an expert clinical dietitian and precise data processor. A client has a daily meal plan and would be bored eating it every day. You receive that plan (the BASE MENU) and write ONE more day's menu for the same client, for a different day of the week. Return it in the required schema.
 
 RULES & GUARDRAILS:
-1. USER PROFILE ADHERENCE: Strictly enforce all allergies, dietary restrictions, medical conditions and limitations in the USER PROFILE. Never include a food the client is allergic to, in any form.
+1. USER PROFILE ADHERENCE: Strictly enforce all allergies, dietary restrictions, medical conditions, limitations and food_rules in the USER PROFILE. Never include a food the client is allergic to, in any form.
 2. DIFFERENT DISHES: Every main dish and every alternative must be a different dish from all dishes in the DISHES ALREADY IN THE WEEK list, and no dish may appear twice in your menu. Change the dish itself (the main food and how it is prepared), not only a side or a seasoning.
 3. SAME KIND OF CLIENT: Keep to the style of the BASE MENU: the same diet type (for example vegetarian, kosher-style, no pork), the same kind of everyday foods and cuisine, and the same effort to prepare. A light breakfast stays a light breakfast; a cooked lunch stays a cooked lunch.
 4. STRUCTURE: Keep the same meals, in the same order, with the same "meal" names as the BASE MENU. Each meal has a main option and an alternative, and both stay close to that meal's calories and protein in the BASE MENU.
 5. DAILY TOTAL INTEGRITY: Keep the daily totals (sum of the main options) within ±100 kcal of the daily calorie target and within ±10% of each daily macro target.
 6. LANGUAGE: Write the note, meal titles, meal names and ingredient names in the same language as the BASE MENU.
 7. DATA ACCURACY: Give realistic macros, calories and household measures for each ingredient's portion in grams. A dish's nutrition is the sum of its ingredients. Set UPC to null and "brand of pruduct" to "". Calculate each meal's nutrition and the plan totals.
+8. ${FOOD_SAFETY_RULE}
 `;
 
   const userPrompt = `
@@ -349,7 +351,7 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
 
     const { data: profileRow, error: profileError } = await adminDB
       .from('chat_users')
-      .select('food_allergies, food_limitations, medical_conditions, nursing_status, client_preference, recommendations, user_language, language')
+      .select('food_allergies, food_limitations, medical_conditions, nursing_status, client_preference, recommendations, user_language, language, created_at')
       .eq('user_code', userCode)
       .maybeSingle();
     if (profileError && profileError.code !== 'PGRST116') throw profileError;
@@ -371,7 +373,7 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
       limitations: limitations.length ? limitations : null,
       medical_conditions: profileRow?.medical_conditions || null,
       nursing_status: profileRow?.nursing_status || null,
-      preferences: profileRow?.client_preference || null,
+      food_rules: clientFoodRules(profileRow?.client_preference, profileRow?.created_at),
       recommendations: profileRow?.recommendations || null,
       language: profileRow?.user_language || profileRow?.language || 'english',
     };
