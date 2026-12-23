@@ -281,6 +281,30 @@ test('one bad menu: two menus, on alternating days', async () => {
   assert.deepEqual(clientDB.tables.client_meal_plans.find((p) => p.id !== 'plan-a').active_days, [1, 3, 5]);
 });
 
+test('a menu with a missing meal is asked for again, with the reason, and the week is full', async () => {
+  const { clientDB, adminDB } = world();
+  const short = { ...MENU_B, meals: MENU_B.meals.slice(0, 3) };
+  const model = modelReturning(short, MENU_B, MENU_C);
+  const result = await makeWeekMenus('U1', 'plan-a', { clientDB, adminDB, requestVariant: model.requestVariant, allowed: async () => true });
+  assert.equal(result.menus, 3);
+  assert.deepEqual(model.calls.map((c) => Boolean(c.retryNote)), [false, true, false]);
+  assert.match(model.calls[1].retryNote, /exactly 4 meals, in this order: Breakfast, Lunch, Dinner, Snack/);
+  assert.match(buildWeekVariantPrompt(model.calls[1]).userPrompt, /YOUR LAST MENU WAS REJECTED:\nIt did not have the right meals/);
+  assert.doesNotMatch(buildWeekVariantPrompt(model.calls[0]).userPrompt, /REJECTED/);
+});
+
+test('a retried menu gets the full allergy checks, and a menu is asked for twice at most', async () => {
+  const nutty = JSON.parse(JSON.stringify(MENU_B));
+  nutty.meals[3].main.meal_title = 'Banana with peanut butter';
+  const { clientDB, adminDB } = world({ allergies: ['peanuts'] });
+  const model = modelReturning(nutty, nutty, nutty, nutty, MENU_C);
+  const result = await makeWeekMenus('U1', 'plan-a', { clientDB, adminDB, requestVariant: model.requestVariant, allowed: async () => true, auditMenu: async () => ({ ok: true }) });
+  assert.equal(result.menus, 1);
+  assert.equal(model.calls.length, 4);
+  assert.match(model.calls[1].retryNote, /peanut/);
+  assert.equal(clientDB.tables.client_meal_plans.length, 1);
+});
+
 test('the model fails both times: the client keeps the one plan for every day', async () => {
   const { clientDB, adminDB } = world();
   const model = modelReturning(new Error('boom'), new Error('boom'));
@@ -520,6 +544,7 @@ test('a newer plan that arrives mid-build gets its own week once the running bui
 
   release();
   assert.deepEqual(await first, { skipped: 'plan_changed' });
+  assert.equal(call, 1, 'the old week stops asking for menus');
   assert.equal(jobs.length, 1, 'the newer plan was scheduled again');
   jobs.shift()();
   for (let i = 0; i < 20 && !(clientDB.tables.client_meal_plans || []).some((p) => p.id !== 'plan-b'); i += 1) {
