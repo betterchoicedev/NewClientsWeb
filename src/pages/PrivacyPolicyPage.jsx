@@ -483,7 +483,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "**איפה זה פועל:** המדידה חלה גם על בני 16 ו-17. היא לא פועלת בטלפון שאזור הזמן שלו הוא באזור הכלכלי האירופי או בבריטניה."
+            "text": "**איפה זה פועל:** המדידה חלה גם על בני 16 ו-17. היא לא פועלת בטלפון שאזור הזמן שלו הוא באזור הכלכלי האירופי או בבריטניה. אם כבר השתמשתם ב-BetterChoice לפני הגרסה הזאת של המדיניות, המדידה תתחיל אצלכם רק 30 יום אחרי שהודענו לכם עליה."
           },
           {
             "type": "p",
@@ -1387,7 +1387,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "**Where it runs:** The measurement also applies to people aged 16 and 17. It does not run on a phone whose time zone is in the EEA or the UK."
+            "text": "**Where it runs:** The measurement also applies to people aged 16 and 17. It does not run on a phone whose time zone is in the EEA or the UK. If you already used BetterChoice before this version of the policy, it starts for you only 30 days after we told you about it."
           },
           {
             "type": "p",
