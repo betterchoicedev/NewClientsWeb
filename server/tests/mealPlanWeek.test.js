@@ -41,8 +41,9 @@ function fakeDB(tables = {}, { failInsertInto = null } = {}) {
       }
       const hit = rows().filter(matches);
       if (q.op === 'update') {
-        hit.forEach((r) => Object.assign(r, q.payload));
-        return { data: null, error: null };
+        // Like the real table: every update moves updated_at, and .select() returns the changed rows.
+        hit.forEach((r) => Object.assign(r, q.payload, { updated_at: `u-${++idSeq}` }));
+        return { data: hit.map((r) => ({ ...r })), error: null };
       }
       if (q.op === 'delete') {
         tables[table] = rows().filter((r) => !matches(r));
