@@ -7,6 +7,7 @@ const {
   weekMenusEnabledFor,
   dishTitles,
   tidyVariant,
+  replaceOffDishes,
   checkVariant,
   weekLayout,
   buildWeekVariantPrompt,
@@ -71,14 +72,16 @@ function fakeDB(tables = {}, { failInsertInto = null } = {}) {
 
 // ── Menus ─────────────────────────────────────────────────────────────────────
 
-const ing = (item, calories, protein = 10, carbs = 10, fat = 5) => ({
+// Protein, carbs and fat that add up to the calories.
+const macros = (calories) => ({ protein: calories / 16, carbs: calories / 8, fat: calories / 36 });
+const ing = (item, calories, { protein, carbs, fat } = macros(calories)) => ({
   UPC: null, item, calories, protein, carbs, fat, 'portionSI(gram)': 100, 'brand of pruduct': '', household_measure: '1 serving',
 });
 const dish = (mealName, title, calories, items = [title]) => ({
   meal_name: mealName,
   meal_title: title,
   main_protein_source: items[0],
-  nutrition: { calories, protein: 30, carbs: 40, fat: 15 },
+  nutrition: { calories, ...macros(calories) },
   ingredients: items.map((item) => ing(item, calories / items.length)),
 });
 /** A 4-meal, 2000 kcal menu. `titles` = [[main, alternative] × 4]. */
@@ -192,6 +195,61 @@ test('tidyVariant keeps the base meal names, sums each dish from its ingredients
   assert.equal(out.meals[0].main.meal_name, 'Breakfast');
   assert.equal(out.totals.calories, 2000);
   assert.equal(tidyVariant({ meals: raw.meals.slice(0, 3) }, MENU_A), null);
+});
+
+// One meal per call: [calories, protein, carbs, fat] of the main and the alternative.
+const numbered = (title, [calories, protein, carbs, fat]) => ({
+  meal_name: 'x', meal_title: title,
+  nutrition: { calories, protein, carbs, fat },
+  ingredients: [{ item: title, 'portionSI(gram)': 100, calories, protein, carbs, fat }],
+});
+const numberedMenu = (prefix, rows) => ({
+  note: '',
+  meals: rows.map(([meal, main, alternative]) => ({
+    meal, main: numbered(`${prefix} ${meal}`, main), alternative: numbered(`${prefix} other ${meal}`, alternative),
+  })),
+});
+
+test('replaceOffDishes: a dish whose numbers are wrong becomes the first menu\'s dish, the rest stay', () => {
+  // The numbers of a real week from 2026-12-24.
+  const base = tidyVariant(numberedMenu('Base', [
+    ['Breakfast', [711, 53.1, 71.3, 24.6], [716.2, 43.9, 70.6, 30.9]],
+    ['Lunch', [869.9, 67.2, 90.3, 30.4], [884.9, 67.1, 89.7, 30.5]],
+    ['Snack', [367, 26.1, 35.9, 14.5], [348.6, 20.2, 36.1, 14.3]],
+  ]), { meals: [{ meal: 'Breakfast' }, { meal: 'Lunch' }, { meal: 'Snack' }] });
+  const week = tidyVariant(numberedMenu('New', [
+    ['Breakfast', [714, 52.8, 73.6, 24.3], [812, 44.2, 71.1, 29.5]], // alternative: 85 kcal nobody can explain
+    ['Lunch', [877, 68.2, 91.7, 27.8], [851, 67.9, 89.7, 31.1]],
+    ['Snack', [364, 24.8, 53.2, 14.7], [355, 4.8, 32.4, 15.2]], // main: 80 kcal too few; alternative: almost no protein
+  ]), base);
+  const { variant, swapped } = replaceOffDishes(week, base);
+  assert.equal(swapped, 3);
+  assert.deepEqual(variant.meals.map((m) => [m.main.meal_title, m.alternative.meal_title]), [
+    ['New Breakfast', 'Base other Breakfast'],
+    ['New Lunch', 'New other Lunch'],
+    ['Base Snack', 'Base other Snack'],
+  ]);
+  assert.equal(variant.totals.calories, 714 + 877 + 367);
+  assert.equal(week.meals[2].main.meal_title, 'New Snack', 'the input is not changed');
+});
+
+test('replaceOffDishes: high-fibre food may have more carbs than its calories explain, and small dishes a small gap', () => {
+  const base = { meals: [{ meal: 'Lunch', main: numbered('Base', [600, 30, 70, 22]), alternative: null }] };
+  const lentils = { meals: [{ meal: 'Lunch', main: numbered('Lentils', [560, 34, 92, 13]), alternative: null }], totals: {} };
+  assert.equal(replaceOffDishes(lentils, base).swapped, 0);
+  const tea = { meals: [{ meal: 'Snack', main: numbered('Fruit', [60, 1, 18, 0]), alternative: null }], totals: {} };
+  const smallBase = { meals: [{ meal: 'Snack', main: numbered('Apple', [80, 0, 20, 0]), alternative: null }] };
+  assert.equal(replaceOffDishes(tea, smallBase).swapped, 0);
+});
+
+test('replaceOffDishes: a dish far from the meal it replaces is swapped, and never for a base dish that is wrong too', () => {
+  const big = { meals: [{ meal: 'Snack', main: numbered('Feast', [700, 40, 90, 20]), alternative: null }], totals: {} };
+  const good = { meals: [{ meal: 'Snack', main: numbered('Yogurt', [300, 20, 30, 11]), alternative: null }] };
+  assert.equal(replaceOffDishes(big, good).variant.meals[0].main.meal_title, 'Yogurt');
+  const wrongBase = { meals: [{ meal: 'Snack', main: numbered('Yogurt', [300, 5, 5, 1]), alternative: null }] };
+  const out = replaceOffDishes(big, wrongBase);
+  assert.equal(out.swapped, 0);
+  assert.equal(out.variant.meals[0].main.meal_title, 'Feast');
 });
 
 test('checkVariant accepts a different menu with the right calories', () => {

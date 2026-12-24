@@ -50,6 +50,13 @@ const TRIES_PER_MENU = 2;
 /** A new menu may miss the daily calories by this share (or 150 kcal, whichever is more). */
 const CALORIE_TOLERANCE = 0.1;
 const CALORIE_TOLERANCE_MIN_KCAL = 150;
+/** Protein, carbs and fat may explain this much less / more than a dish's calories (fibre explains "more"). */
+const MACRO_KCAL_UNDER = 0.08;
+const MACRO_KCAL_OVER = 0.15;
+/** A dish stands in for the base menu's main dish of that meal: about its calories, at least half its protein. */
+const DISH_CALORIE_TOLERANCE = 0.2;
+const DISH_CALORIE_TOLERANCE_MIN_KCAL = 100;
+const DISH_PROTEIN_SHARE = 0.5;
 
 const inFlight = new Set();
 // A newer plan that arrived while a week was being made: user code → plan id. When the
@@ -146,6 +153,66 @@ function tidyVariant(raw, basePlan) {
       protein: round1(totals.protein),
       carbs: round1(totals.carbs),
       fat: round1(totals.fat),
+    },
+  };
+}
+
+/** Do a dish's calories fit its own protein, carbs and fat? */
+function numbersAddUp(dish) {
+  const n = dish?.nutrition || {};
+  const calories = Number(n.calories) || 0;
+  if (!(calories > 0)) return false;
+  const fromMacros = 4 * (Number(n.protein) || 0) + 4 * (Number(n.carbs) || 0) + 9 * (Number(n.fat) || 0);
+  const gap = fromMacros - calories;
+  if (Math.abs(gap) <= 25) return true;
+  return gap < 0 ? -gap <= calories * MACRO_KCAL_UNDER : gap <= calories * MACRO_KCAL_OVER;
+}
+
+/** Can this dish stand in for the base menu's main dish of the same meal? */
+function dishFits(dish, baseMain) {
+  if (!numbersAddUp(dish)) return false;
+  const want = Number(baseMain?.nutrition?.calories) || 0;
+  if (want > 0) {
+    const allowed = Math.max(DISH_CALORIE_TOLERANCE_MIN_KCAL, want * DISH_CALORIE_TOLERANCE);
+    if (Math.abs((Number(dish.nutrition.calories) || 0) - want) > allowed) return false;
+  }
+  const protein = Number(baseMain?.nutrition?.protein) || 0;
+  return protein < 15 || (Number(dish.nutrition.protein) || 0) >= protein * DISH_PROTEIN_SHARE;
+}
+
+/**
+ * The model writes its own numbers, and now and then a dish's calories do not match its
+ * ingredients or it is far from the meal it replaces. Such a dish is swapped for the same meal's
+ * dish in the base menu, which the client already has. Nothing is swapped when the base dish has
+ * the same problem. → { variant, swapped: number of dishes }
+ */
+function replaceOffDishes(variant, basePlan) {
+  const baseMeals = Array.isArray(basePlan?.meals) ? basePlan.meals : [];
+  let swapped = 0;
+  const meals = variant.meals.map((meal, i) => {
+    const base = baseMeals[i];
+    const pick = (part) => {
+      const dish = meal?.[part];
+      if (!dish || typeof dish !== 'object' || dishFits(dish, base?.main)) return dish;
+      if (!base?.[part] || !dishFits(base[part], base.main)) return dish;
+      swapped += 1;
+      return { ...base[part], meal_name: dish.meal_name ?? base[part].meal_name };
+    };
+    return { ...meal, main: pick('main'), alternative: pick('alternative') };
+  });
+  if (!swapped) return { variant, swapped };
+  const totals = calculateMainTotalsFromMeals(meals);
+  return {
+    swapped,
+    variant: {
+      ...variant,
+      meals,
+      totals: {
+        calories: Math.round(totals.calories),
+        protein: round1(totals.protein),
+        carbs: round1(totals.carbs),
+        fat: round1(totals.fat),
+      },
     },
   };
 }
@@ -431,8 +498,10 @@ async function makeWeekMenus(userCode, basePlanId, deps = {}) {
     const avoidTitles = dishTitles(baseMenu);
     const tryOnce = async (retryNote) => {
       const raw = await requestVariant({ basePlan: baseMenu, avoidLines: [...avoidLines], userProfile, dailyCalories, macrosTarget, retryNote });
-      const variant = tidyVariant(raw, baseMenu);
-      if (!variant) return { ok: false, reason: 'meal_count' };
+      const tidied = tidyVariant(raw, baseMenu);
+      if (!tidied) return { ok: false, reason: 'meal_count' };
+      const { variant, swapped } = replaceOffDishes(tidied, baseMenu);
+      if (swapped) console.log(`Week menu for user_code ${userCode}: ${swapped} dish(es) with wrong numbers replaced by the first menu's dish`);
       const verdict = checkVariant(variant, baseMenu, { avoidTitles, allergies, dailyCalories });
       if (!verdict.ok) return verdict;
       if (allergies.length || limitations.length) {
@@ -609,6 +678,7 @@ module.exports = {
   dishTitles,
   dishLines,
   tidyVariant,
+  replaceOffDishes,
   checkVariant,
   retryAdvice,
   weekLayout,
