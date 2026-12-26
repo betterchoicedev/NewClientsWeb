@@ -254,7 +254,7 @@ export default function OnYourSide({ language }) {
         </div>
         <div className="mt-12 grid gap-5 md:grid-cols-3">
           {Cards.map((Card, i) => (
-            <div key={c.cards[i][0]} className="rounded-bc-card border border-bc-border bg-bc-surface overflow-hidden">
+            <div key={c.cards[i][0]} className="rounded-bc-card border border-bc-border bg-bc-surface shadow-bc-card overflow-hidden">
               <div className="h-[300px]" style={{ backgroundColor: APP.base, fontFamily: SYS }} dir={he ? 'rtl' : 'ltr'} aria-hidden="true">
                 <Card c={c} />
               </div>

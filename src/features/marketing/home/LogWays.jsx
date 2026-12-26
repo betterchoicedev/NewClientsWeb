@@ -170,7 +170,7 @@ export default function LogWays({ language }) {
           {c.ways.map(([title, line], i) => {
             const { icon: Icon, color } = TILES[i];
             return (
-              <article key={title} className="flex flex-col rounded-bc-card border border-bc-border bg-bc-surface p-5">
+              <article key={title} className="flex flex-col rounded-bc-card border border-bc-border bg-bc-surface shadow-bc-card p-5">
                 <div aria-hidden="true">{demos[i]}</div>
                 <div className="mt-4 flex items-center gap-3">
                   <span className="flex h-10 w-10 flex-none items-center justify-center rounded-[14px] text-white" style={{ backgroundColor: color }}>
