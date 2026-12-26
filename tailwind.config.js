@@ -26,6 +26,10 @@ module.exports = {
           'danger-well': 'var(--bc-danger-well)',
         },
       },
+      boxShadow: {
+        'bc-card': 'var(--bc-shadow-card)',
+        'bc-card-hover': 'var(--bc-shadow-card-hover)',
+      },
       borderRadius: {
         'bc-card': '32px',
         'bc-button': '24px',
