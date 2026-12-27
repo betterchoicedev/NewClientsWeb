@@ -322,6 +322,9 @@ async function createCheckoutSession(req, res) {
       metadata: { priceId, user_id: userId, ...safeMeta },
       allow_promotion_codes: true,
     };
+    // The app shows its prices in US dollars, so its checkout stays in US dollars too.
+    // Google Play rejected 1.3.6 because this page also offered pounds.
+    if (returnToApp) sessionConfig.adaptive_pricing = { enabled: false };
 
     if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
       try {
