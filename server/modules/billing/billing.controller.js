@@ -63,7 +63,7 @@ async function hadSubscriptionBefore(userId) {
 // Days until a free-month user's first charge if they pay now (0 = charged at once).
 function freeMonthTrialDays(row, now = Date.now()) {
   const trialEnd = freeMonthCheckoutTrialEnd(row, new Date(now));
-  return trialEnd ? Math.ceil((trialEnd * 1000 - now) / 86_400_000) : 0;
+  return trialEnd ? Math.floor((trialEnd * 1000 - now) / 86_400_000) : 0;
 }
 
 // The moment of that first charge, the same value checkout sends to Stripe. The app shows its

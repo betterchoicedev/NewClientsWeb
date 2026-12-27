@@ -392,7 +392,7 @@ test('membership-prices: card first shows one free month', async () => {
 });
 
 // What the app says and what Stripe is told must be the same, down to the last days.
-for (const [hours, days] of [[1, 0], [47, 0], [49, 3], [11.1 * 24, 12]]) {
+for (const [hours, days] of [[1, 0], [47, 0], [49, 2], [11.1 * 24, 11]]) {
   test(`free month with ${hours} hours left: the price screen and checkout agree`, async () => {
     const endsAt = new Date(Date.now() + hours * 3600 * 1000);
     const { ctrl, created } = loadBillingWith({
@@ -410,7 +410,7 @@ for (const [hours, days] of [[1, 0], [47, 0], [49, 3], [11.1 * 24, 12]]) {
 
 test('membership-prices: free-month users see days until their first charge', async () => {
   const { ctrl } = loadBillingWith({
-    clientRow: { subscription_type: 'free_month', subscription_status: 'trialing', subscription_expires_at: new Date(Date.now() + 10 * DAY).toISOString() },
+    clientRow: { subscription_type: 'free_month', subscription_status: 'trialing', subscription_expires_at: new Date(Date.now() + 10 * DAY + 60_000).toISOString() },
   });
   const res = fakeRes();
   await ctrl.getMembershipPrices({ userId: 'u1' }, res);
