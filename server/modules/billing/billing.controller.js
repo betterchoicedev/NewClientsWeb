@@ -323,7 +323,7 @@ async function createCheckoutSession(req, res) {
       allow_promotion_codes: true,
     };
     // The app shows its prices in US dollars, so its checkout stays in US dollars too.
-    // Google Play rejected 1.3.6 because this page also offered pounds.
+    // The store rules want one currency from the plans screen to the payment page.
     if (returnToApp) sessionConfig.adaptive_pricing = { enabled: false };
 
     if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
