@@ -24,6 +24,8 @@ create table if not exists public.email_subscriptions (
 
 -- No policies: only the Clients API (service role) reads and writes it.
 alter table public.email_subscriptions enable row level security;
+revoke all on table public.email_subscriptions from anon, authenticated;
+grant select, insert, update, delete on table public.email_subscriptions to service_role;
 
 comment on table public.email_subscriptions is
   'Consent to marketing emails. Send only where subscribed = true.';

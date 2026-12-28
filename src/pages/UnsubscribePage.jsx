@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AuthShell } from '../components/brand/AuthShell';
 import { primaryButton } from '../components/brand/ui';
@@ -7,49 +7,62 @@ import { apiFetch } from '../lib/apiClient';
 
 const copy = {
   english: {
-    working: ['One moment', ''],
+    ask: ['Stop our emails?', 'You will not get tips and offers from us anymore.'],
     done: ['You will not get these emails anymore', 'You can turn them on again in the app: Settings, Reminders.'],
-    failed: ['That did not work', 'Check your connection and try again.'],
+    failed: ['That did not work', 'Try again in a minute.'],
     badLink: ['This link is not complete', 'Open the link in the email again, or turn the emails off in the app: Settings, Reminders.'],
+    stop: 'Stop the emails',
+    working: 'One moment…',
     retry: 'Try again',
   },
   hebrew: {
-    working: ['רגע אחד', ''],
+    ask: ['להפסיק לקבל מיילים?', 'לא נשלח לכם יותר טיפים ומבצעים.'],
     done: ['לא נשלח לכם יותר את המיילים האלה', 'אפשר להפעיל אותם שוב באפליקציה: הגדרות, תזכורות.'],
-    failed: ['זה לא עבד', 'בדקו את החיבור ונסו שוב.'],
+    failed: ['זה לא עבד', 'נסו שוב בעוד דקה.'],
     badLink: ['הקישור לא שלם', 'פתחו שוב את הקישור מהמייל, או כבו את המיילים באפליקציה: הגדרות, תזכורות.'],
+    stop: 'להפסיק את המיילים',
+    working: 'רגע אחד…',
     retry: 'לנסות שוב',
   },
 };
 
-/** /unsubscribe?t=…: the link in every email. Opening it is the only step. */
+/**
+ * /unsubscribe?t=…&lang=he|en: the link in every email. One tap, not zero: mail scanners open links
+ * by themselves and would take people off the list.
+ */
 export default function UnsubscribePage() {
-  const { language } = useLanguage();
+  const { language: siteLanguage } = useLanguage();
   const [params] = useSearchParams();
   const token = params.get('t') || '';
-  const [state, setState] = useState('working');
+  // The email's own language; the site's when the link does not say.
+  const language = { he: 'hebrew', en: 'english' }[params.get('lang')] || siteLanguage;
+  const [state, setState] = useState(token ? 'ask' : 'badLink');
+  const [busy, setBusy] = useState(false);
 
-  const run = useCallback(async () => {
-    setState('working');
+  const run = async () => {
+    setBusy(true);
     try {
-      await apiFetch(`/api/email/unsubscribe?t=${encodeURIComponent(token)}`, { method: 'POST', skipAuth: true });
+      await apiFetch(`/api/email/unsubscribe?t=${encodeURIComponent(token)}`, {
+        method: 'POST',
+        skipAuth: true,
+        signal: AbortSignal.timeout?.(20000),
+      });
       setState('done');
     } catch (error) {
       setState(error.status === 400 ? 'badLink' : 'failed');
     }
-  }, [token]);
-
-  useEffect(() => {
-    run();
-  }, [run]);
+    setBusy(false);
+  };
 
   const c = copy[language] || copy.english;
   const [title, body] = c[state];
   return (
     <AuthShell title={title} subtitle={body}>
       <div role="status" className="sr-only">{title}</div>
-      {state === 'failed' ? (
-        <button type="button" onClick={run} className={`${primaryButton} w-full`}>{c.retry}</button>
+      {state === 'ask' || state === 'failed' ? (
+        <button type="button" onClick={run} disabled={busy} className={`${primaryButton} w-full`}>
+          {busy ? c.working : state === 'ask' ? c.stop : c.retry}
+        </button>
       ) : null}
     </AuthShell>
   );

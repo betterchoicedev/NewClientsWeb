@@ -5,11 +5,7 @@
 const TABLE = 'email_subscriptions';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// The words next to the box in the app. Change them in both places together.
-const CONSENT_TEXT = {
-  en: 'Send me tips and offers by email',
-  he: 'שלחו לי טיפים והצעות במייל',
-};
+const MAX_TEXT = 300;
 
 function httpError(status, message, code) {
   return Object.assign(new Error(message), { status, code });
@@ -24,6 +20,8 @@ async function getEmailUpdates(userId, { clientDB }) {
 async function setEmailUpdates(userId, body, { clientDB, now = new Date() }) {
   // Only a real true or false: a missing or odd value must never read as a yes.
   if (typeof body?.subscribed !== 'boolean') throw httpError(400, 'subscribed must be true or false', 'bad_choice');
+  // The app says whose choice this is. After a change of account on the same phone it is refused.
+  if (body.userId !== userId) throw httpError(409, 'This choice belongs to another account', 'other_account');
   if (!body.subscribed) {
     const { error } = await clientDB
       .from(TABLE)
@@ -33,6 +31,9 @@ async function setEmailUpdates(userId, body, { clientDB, now = new Date() }) {
     if (error) throw httpError(500, 'Could not save the email choice', 'db_error');
     return { subscribed: false };
   }
+  // The exact words this person saw, sent by the app version that showed them.
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  if (!text || text.length > MAX_TEXT) throw httpError(400, 'The words they agreed to are missing', 'bad_text');
   const language = body.language === 'he' ? 'he' : 'en';
   const { error } = await clientDB.from(TABLE).upsert(
     {
@@ -40,7 +41,7 @@ async function setEmailUpdates(userId, body, { clientDB, now = new Date() }) {
       subscribed: true,
       language,
       source: body.source === 'signup' ? 'signup' : 'settings',
-      consent_text: CONSENT_TEXT[language],
+      consent_text: text,
       consented_at: now.toISOString(),
       unsubscribed_at: null,
     },
@@ -62,4 +63,4 @@ async function unsubscribe(token, { clientDB, now = new Date() }) {
   return { subscribed: false };
 }
 
-module.exports = { CONSENT_TEXT, getEmailUpdates, setEmailUpdates, unsubscribe };
+module.exports = { getEmailUpdates, setEmailUpdates, unsubscribe };

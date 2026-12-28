@@ -122,7 +122,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "אנחנו לא משתמשים במידע שלכם לפרסום. אנחנו לא בונים פרופיל פרסומי ולא אוספים מזהה פרסום."
+            "text": "אנחנו לא משתמשים במידע שלכם לפרסום. היוצא מן הכלל הוא המיילים עם טיפים ומבצעים, אם סימנתם שאתם רוצים אותם (סעיף 5.1). אנחנו לא בונים פרופיל פרסומי ולא אוספים מזהה פרסום."
           }
         ]
       },
@@ -153,7 +153,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "**מיילים עם טיפים והצעות.** נשלח אותם רק אם סימנתם שאתם רוצים. אנחנו שומרים שהסכמתם ומתי. חברת הדיוור ששולחת אותם בשבילנו מקבלת רק דוא\"ל, שם פרטי, שפה והשלב שלכם (למשל: נרשמתם, או שהחודש החינמי עומד להיגמר). היא לא מקבלת מה אכלתם, משקל או מידע בריאותי. אפשר להפסיק בכל רגע בקישור שבתחתית כל מייל, או באפליקציה: הגדרות ← תזכורות."
+            "text": "**מיילים עם טיפים ומבצעים.** נשלח אותם רק אם סימנתם שאתם רוצים. אנחנו שומרים שהסכמתם ומתי. חברת הדיוור ששולחת אותם בשבילנו מקבלת רק דוא\"ל, שם פרטי, שפה והשלב שלכם (למשל: נרשמתם, או שהחודש החינמי עומד להיגמר). היא לא מקבלת מה אכלתם, משקל או מידע בריאותי. אפשר להפסיק בכל רגע בקישור שבתחתית כל מייל, או באפליקציה: הגדרות ← תזכורות."
           },
           {
             "type": "h",
@@ -432,6 +432,12 @@ const content = {
                 "שיוך לתוכניות לפי ארגון",
                 "מזהה משתמש, מזהה ארגון, תוכנית",
                 "בלגיה (europe-west1)"
+              ],
+              [
+                "חברת הדיוור שלנו",
+                "שליחת מיילים עם טיפים ומבצעים, רק אם סימנתם שאתם רוצים",
+                "דוא\"ל, שם פרטי, שפה והשלב שלכם",
+                "שם החברה והמדינה יתווספו לפני המייל הראשון"
               ],
               [
                 "Stripe, Inc., עבור Better Choice AI, Co.",
@@ -894,7 +900,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "We do not use your information for advertising. We do not build advertising profiles or collect an advertising ID."
+            "text": "We do not use your information for advertising. The one exception is the emails with tips and offers, if you ticked that you want them (Section 5.1). We do not build advertising profiles or collect an advertising ID."
           }
         ]
       },
@@ -1204,6 +1210,12 @@ const content = {
                 "Assigning programs by organization",
                 "User ID, organization ID, program",
                 "Belgium (europe-west1)"
+              ],
+              [
+                "Our email sending company",
+                "Sending emails with tips and offers, only if you ticked that you want them",
+                "Email, first name, language and your stage",
+                "Its name and country will be added before the first email"
               ],
               [
                 "Stripe, Inc., for Better Choice AI, Co.",

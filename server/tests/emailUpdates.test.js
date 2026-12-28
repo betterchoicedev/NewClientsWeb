@@ -2,8 +2,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { CONSENT_TEXT, getEmailUpdates, setEmailUpdates, unsubscribe } = require('../services/email-updates');
+const { getEmailUpdates, setEmailUpdates, unsubscribe } = require('../services/email-updates');
 
+const TEXT = 'Send me tips and offers by email';
+const yes = (extra = {}) => ({ subscribed: true, userId: 'u1', text: TEXT, ...extra });
+const no = { subscribed: false, userId: 'u1' };
 const NOW = new Date('2026-12-28T10:00:00Z');
 const TOKEN = '3f1f5a0e-6f0a-4a53-9f0d-0c2a4f1f7b11';
 
@@ -43,7 +46,7 @@ test('nobody is on the list until they say yes', async () => {
 test('only a real true subscribes; anything unclear is refused and saves nothing', async () => {
   const db = fakeDB();
   for (const subscribed of [undefined, null, 'true', 'false', 1, 0, {}, []]) {
-    await assert.rejects(setEmailUpdates('u1', { subscribed }, db), { status: 400 }, String(subscribed));
+    await assert.rejects(setEmailUpdates('u1', yes({ subscribed }), db), { status: 400 }, String(subscribed));
   }
   await assert.rejects(setEmailUpdates('u1', undefined, db), { status: 400 });
   assert.equal(db.rows.length, 0);
@@ -51,29 +54,42 @@ test('only a real true subscribes; anything unclear is refused and saves nothing
 
 test('a yes keeps when, where and the exact words', async () => {
   const db = fakeDB();
-  await setEmailUpdates('u1', { subscribed: true, language: 'he', source: 'signup', user_id: 'someone-else' }, { ...db, now: NOW });
+  await setEmailUpdates('u1', yes({ language: 'he', source: 'signup', text: ' שלחו לי מיילים ', user_id: 'someone-else' }), { ...db, now: NOW });
   assert.equal(db.rows.length, 1);
   const { user_id, language, source, consent_text, consented_at } = db.rows[0];
   assert.deepEqual(
     { user_id, language, source, consent_text, consented_at },
-    { user_id: 'u1', language: 'he', source: 'signup', consent_text: CONSENT_TEXT.he, consented_at: NOW.toISOString() },
+    { user_id: 'u1', language: 'he', source: 'signup', consent_text: 'שלחו לי מיילים', consented_at: NOW.toISOString() },
   );
+});
+
+test('a choice made on another account, or without its words, is refused', async () => {
+  const db = fakeDB();
+  await assert.rejects(setEmailUpdates('u2', yes(), db), { status: 409 });
+  await assert.rejects(setEmailUpdates('u2', no, db), { status: 409 });
+  for (const text of [undefined, '', '  ', 5, 'x'.repeat(301)]) {
+    await assert.rejects(setEmailUpdates('u1', yes({ text }), db), { status: 400 });
+  }
+  assert.equal(db.rows.length, 0);
 });
 
 test('a no before any yes leaves no trace', async () => {
   const db = fakeDB();
-  assert.deepEqual(await setEmailUpdates('u1', { subscribed: false }, db), { subscribed: false });
+  assert.deepEqual(await setEmailUpdates('u1', no, db), { subscribed: false });
   assert.equal(db.rows.length, 0);
 });
 
 test('off in Settings, then on again: a new yes with a new date', async () => {
+  const other = { user_id: 'u2', subscribed: true };
   const db = fakeDB();
-  await setEmailUpdates('u1', { subscribed: true }, { ...db, now: NOW });
-  await setEmailUpdates('u1', { subscribed: false }, { ...db, now: NOW });
+  await setEmailUpdates('u1', yes(), { ...db, now: NOW });
+  db.rows.push(other);
+  await setEmailUpdates('u1', no, { ...db, now: NOW });
+  assert.equal(other.subscribed, true);
   assert.equal(db.rows[0].subscribed, false);
   assert.equal(db.rows[0].unsubscribed_at, NOW.toISOString());
   const later = new Date('2027-01-02T10:00:00Z');
-  await setEmailUpdates('u1', { subscribed: true }, { ...db, now: later });
+  await setEmailUpdates('u1', yes(), { ...db, now: later });
   assert.equal(db.rows[0].subscribed, true);
   assert.equal(db.rows[0].unsubscribed_at, null);
   assert.equal(db.rows[0].consented_at, later.toISOString());
@@ -103,6 +119,6 @@ test('a broken link is refused; an unknown one gives nothing away', async () => 
 test('a database error is never reported as done', async () => {
   const db = fakeDB([], true);
   await assert.rejects(unsubscribe(TOKEN, db), { status: 500 });
-  await assert.rejects(setEmailUpdates('u1', { subscribed: true }, db), { status: 500 });
+  await assert.rejects(setEmailUpdates('u1', yes(), db), { status: 500 });
   await assert.rejects(getEmailUpdates('u1', db), { status: 500 });
 });
