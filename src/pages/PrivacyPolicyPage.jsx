@@ -7,8 +7,8 @@ import * as CookieConsent from 'vanilla-cookieconsent';
 
 const content = {
   "hebrew": {
-    "lastUpdated": "תאריך פרסום ותחילת תוקף: 30/11/2026",
-    "version": "גרסה: 1",
+    "lastUpdated": "תאריך פרסום ותחילת תוקף: 28/12/2026",
+    "version": "גרסה: 2",
     "note": "הנוסח העברי של מדיניות זו הוא הנוסח המחייב. הנוסח האנגלי הוא תרגום בלבד.",
     "sections": [
       {
@@ -839,8 +839,8 @@ const content = {
     ]
   },
   "english": {
-    "lastUpdated": "Publication and effective date: 30 November 2026",
-    "version": "Version: 1",
+    "lastUpdated": "Publication and effective date: 28 December 2026",
+    "version": "Version: 2",
     "note": "The Hebrew version of this policy controls. This English text is a translation.",
     "sections": [
       {
