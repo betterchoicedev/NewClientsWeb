@@ -1168,6 +1168,9 @@ async function optOutOnboarding(userId, { clientDB, adminDB, email } = {}) {
 /**
  * Mark onboarding complete after paid Stripe subscription (webhook source of truth).
  */
+// Payments come in twice (the webhook and the page they return to): one meal plan each, not two.
+const buildingPlanFor = new Set();
+
 async function completeOnboardingAfterPaidSubscription(userId, { clientDB, adminDB }) {
   if (!userId) return;
 
@@ -1198,10 +1201,14 @@ async function completeOnboardingAfterPaidSubscription(userId, { clientDB, admin
     if (chatErr) throw chatErr;
   }
 
+  if (buildingPlanFor.has(userId)) return;
+  buildingPlanFor.add(userId);
   setImmediate(() => {
-    createAndSaveOnboardingMealPlanForUser(userId, userCode, { clientDB, adminDB }).catch((e) => {
-      console.warn('⚠️ Async onboarding meal plan failed:', e?.message || e);
-    });
+    createAndSaveOnboardingMealPlanForUser(userId, userCode, { clientDB, adminDB })
+      .catch((e) => {
+        console.warn('⚠️ Async onboarding meal plan failed:', e?.message || e);
+      })
+      .finally(() => buildingPlanFor.delete(userId));
   });
 }
 

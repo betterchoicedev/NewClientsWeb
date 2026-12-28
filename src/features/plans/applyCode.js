@@ -1,6 +1,3 @@
-import { apiFetch } from '../../lib/apiClient';
-
-const post = (path, body) => apiFetch(path, { method: 'POST', body: JSON.stringify(body) });
 const opened = (status) =>
   Boolean(status && (status.subscriptionStatus === 'active' || status.subscriptionStatus === 'trialing' || status.completed));
 // Only an answer about the code itself means "try the next kind"; anything else is our problem, not theirs.
@@ -10,7 +7,8 @@ const refused = (error) => error?.status >= 400 && error.status < 500 && error.s
  * Tries a code as each kind in turn, in the same order as the app's payment screen:
  * access code, free code, discount, coach. A wrong code is refused by every step.
  */
-export async function applyCode(rawCode, companyId) {
+export async function applyCode(rawCode, companyId, request) {
+  const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) });
   const code = rawCode.trim().toUpperCase();
   if (!code) return { kind: 'invalid' };
 

@@ -12,8 +12,9 @@ import { chargeLine, firstChargeDate, money, planView } from '../features/plans/
 import { savedChoice, saveChoice } from '../features/plans/savedChoice';
 
 const CONFIRM_TRIES = 10;
+const CONFIRM_MAX_MS = 40000;
 const CONFIRM_WAIT_MS = 2000;
-const OPEN_TIMEOUT_MS = 20000;
+const TIMEOUT_MS = 20000;
 const HELP_EMAIL = 'info@betterchoice.live';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -37,14 +38,15 @@ const copy = {
     codeInvalid: 'That code is not valid.',
     codeNetwork: 'We could not check the code. Try again.',
     codeStillOn: (code) => `${code} is still on.`,
-    discountNote: (code, off) => `${code}: ${off}% off. The discount comes off this price on the payment page.`,
+    discountNote: (code, off) => `${code} is on: ${off}% off.`,
+    otherAccount: 'You signed in with another account in the meantime. Check the email above, then continue.',
     discountGone: (code) => `${code} no longer works, so it was removed. This is the price without it.`,
     offerChanged: 'The price or the date changed. Check it below, then continue.',
     codeCoach: (name) => (name ? `Code applied. This is ${name}'s plan.` : 'Code applied. Your plan is updated.'),
     checkoutFailed: 'Could not open the payment page. Try again.',
     loadFailed: 'Could not load your plan.',
     retry: 'Try again',
-    confirming: 'Confirming your payment…',
+    confirming: 'Confirming your payment… Do not pay again.',
     notConfirmedTitle: 'Payment not confirmed yet',
     notConfirmed: 'Do not pay again. Check again in a minute. Still waiting? Write to us:',
     checkAgain: 'Check again',
@@ -83,14 +85,15 @@ const copy = {
     codeInvalid: 'הקוד לא תקין.',
     codeNetwork: 'לא הצלחנו לבדוק את הקוד. נסו שוב.',
     codeStillOn: (code) => `הקוד ${code} עדיין פעיל.`,
-    discountNote: (code, off) => `${code}: ${off}% הנחה. ההנחה תרד מהמחיר הזה בעמוד התשלום.`,
+    discountNote: (code, off) => `הקוד ${code} פעיל: ${off}% הנחה.`,
+    otherAccount: 'בינתיים התחברתם עם חשבון אחר. בדקו את המייל למעלה והמשיכו.',
     discountGone: (code) => `הקוד ${code} כבר לא פעיל, אז הסרנו אותו. זה המחיר בלעדיו.`,
     offerChanged: 'המחיר או התאריך השתנו. בדקו אותם למטה והמשיכו.',
     codeCoach: (name) => (name ? `הקוד הופעל. זו התוכנית של ${name}.` : 'הקוד הופעל. התוכנית עודכנה.'),
     checkoutFailed: 'לא הצלחנו לפתוח את התשלום. נסו שוב.',
     loadFailed: 'לא הצלחנו לטעון את המסלול שלכם.',
     retry: 'לנסות שוב',
-    confirming: 'מאשרים את התשלום…',
+    confirming: 'מאשרים את התשלום… אל תשלמו שוב.',
     notConfirmedTitle: 'התשלום עדיין לא אושר',
     notConfirmed: 'אל תשלמו שוב. בדקו שוב בעוד דקה. עדיין מחכים? כתבו לנו:',
     checkAgain: 'לבדוק שוב',
@@ -116,7 +119,7 @@ const copy = {
 function Notice({ title, body, children }) {
   return (
     <section className={`${card} p-6 sm:p-8`}>
-      <h1 className="text-[28px] leading-tight font-choice font-medium text-bc-text">{title}</h1>
+      <h1 tabIndex={-1} className="text-[28px] leading-tight font-choice font-medium text-bc-text outline-none">{title}</h1>
       <p className="mt-2 text-[15px] font-semibold text-bc-muted">{body}</p>
       <div className="mt-6 flex flex-wrap gap-3">{children}</div>
     </section>
@@ -154,6 +157,12 @@ function PlanOption({ id, selected, onSelect, title, price, note, badge }) {
 
 /** Plans and payment on the website, for someone signed in to the account they use in the app. */
 export default function PlansPage() {
+  const { user } = useAuth();
+  // Another account: start again with its own plan, prices and codes.
+  return <Plans key={user?.id} />;
+}
+
+function Plans() {
   const { user, refreshUser } = useAuth();
   const userId = user?.id;
   const { language } = useLanguage();
@@ -175,6 +184,25 @@ export default function PlansPage() {
   const [discount, setDiscount] = useState(() => savedChoice(userId)?.discount || null);
   const alive = useRef(true);
   const paying = useRef(false);
+  const content = useRef(null);
+  const settledBefore = useRef(Boolean(sessionId));
+
+  // A new screen: keyboard and screen reader start at its title. Not on the first ordinary load.
+  useEffect(() => {
+    if (view === 'loading' || view === 'confirming') return;
+    if (settledBefore.current) content.current?.querySelector('h1')?.focus();
+    settledBefore.current = true;
+  }, [view]);
+
+  const request = useCallback(async (path, options) => {
+    try {
+      return await apiFetch(path, { timeoutMs: TIMEOUT_MS, ...options });
+    } catch (err) {
+      // The sign-in ran out: this sends them to sign in and back here.
+      if (err.status === 401) refreshUser();
+      throw err;
+    }
+  }, [refreshUser]);
 
   useEffect(() => {
     alive.current = true;
@@ -205,12 +233,12 @@ export default function PlansPage() {
     setError('');
     try {
       const [status, mine] = await Promise.all([
-        apiFetch('/api/onboarding/status'),
-        apiFetch('/api/stripe/my-subscription'),
+        request('/api/onboarding/status'),
+        request('/api/stripe/my-subscription'),
       ]);
       const next = planView(status, mine?.subscription);
       if (next === 'plans') {
-        const offer = await apiFetch('/api/stripe/membership-prices');
+        const offer = await request('/api/stripe/membership-prices');
         if (!offer?.monthlyDollars || !offer?.yearlyDollars) throw new Error('No prices');
         if (!alive.current) return;
         setPrices(offer);
@@ -221,35 +249,40 @@ export default function PlansPage() {
     } catch (err) {
       console.error('Error loading plans:', err);
       if (alive.current) setView('error');
-      // The sign-in ran out: this sends them to sign in and back here.
-      if (err.status === 401) refreshUser();
       return 'error';
     }
-  }, [refreshUser]);
+  }, [request]);
 
   // Paid only when the server knows about the subscription. Someone still in their free month
   // already has access, so access alone proves nothing.
   const confirm = useCallback(async (id) => {
     setView('confirming');
     let processed = false;
-    for (let attempt = 0; attempt < CONFIRM_TRIES && alive.current; attempt += 1) {
+    const giveUpAt = Date.now() + CONFIRM_MAX_MS;
+    for (let attempt = 0; attempt < CONFIRM_TRIES && Date.now() < giveUpAt && alive.current; attempt += 1) {
       try {
         // Stripe's own message to the server can be late, so ask the server to look now.
         if (!processed) {
-          const result = await apiFetch('/api/stripe/process-checkout-session', {
+          const result = await request('/api/stripe/process-checkout-session', {
             method: 'POST',
+            timeoutMs: CONFIRM_MAX_MS / 2,
             body: JSON.stringify({ sessionId: id }),
           });
           processed = Boolean(result?.success);
+          // Someone else's payment link: show this account's own page.
+          if (result?.mine === false) {
+            load();
+            return;
+          }
           // Stripe says this checkout was never paid: show the plans again.
           if (!processed && attempt >= 2) {
             load();
             return;
           }
         }
-        const mine = await apiFetch('/api/stripe/my-subscription');
+        const mine = await request('/api/stripe/my-subscription');
         if (mine?.subscription) {
-          if (alive.current) setView('done');
+          if (alive.current) setView(planView(null, mine.subscription) === 'failed' ? 'failed' : 'done');
           return;
         }
       } catch (err) {
@@ -258,7 +291,7 @@ export default function PlansPage() {
       await wait(CONFIRM_WAIT_MS);
     }
     if (alive.current) setView('unconfirmed');
-  }, [load]);
+  }, [load, request]);
 
   useEffect(() => {
     if (sessionId) confirm(sessionId);
@@ -269,7 +302,7 @@ export default function PlansPage() {
   const tryCode = async () => {
     setCodeBusy(true);
     setCodeMessage(null);
-    const result = await applyCode(code, companyId);
+    const result = await applyCode(code, companyId, request);
     if (!alive.current) return result;
     setCodeBusy(false);
     // Keep what they typed in the meantime.
@@ -296,28 +329,20 @@ export default function PlansPage() {
     if (!codeBusy && !busy && code.trim()) tryCode();
   };
 
-  const openPayment = async (promo) => {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), OPEN_TIMEOUT_MS);
-    try {
-      return await apiFetch('/api/stripe/create-checkout-session', {
-        method: 'POST',
-        signal: abort.signal,
-        body: JSON.stringify({
-          plan,
-          returnTo: 'plans',
-          promoCode: promo?.code,
-          // What this page says, so the server can stop if it is no longer true.
-          shown: {
-            dollars: plan === 'yearly' ? prices.yearlyDollars : prices.monthlyDollars,
-            chargedToday: !firstChargeDate(prices),
-          },
-        }),
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+  const openPayment = (promo) => request('/api/stripe/create-checkout-session', {
+    method: 'POST',
+    body: JSON.stringify({
+      plan,
+      returnTo: 'plans',
+      promoCode: promo?.code,
+      // What this page says, so the server can stop if it is no longer true.
+      shown: {
+        userId,
+        dollars: plan === 'yearly' ? prices.yearlyDollars : prices.monthlyDollars,
+        firstChargeAt: firstChargeDate(prices)?.toISOString() || null,
+      },
+    }),
+  });
 
   const pay = async () => {
     if (paying.current || codeBusy) return;
@@ -344,13 +369,15 @@ export default function PlansPage() {
         if ((await load()) === 'plans') setView('member');
       } else if (reason === 'offer_changed') {
         if ((await load()) === 'plans') setError(c.offerChanged);
+      } else if (reason === 'other_account') {
+        setError(c.otherAccount);
+        refreshUser();
       } else if (reason === 'discount_unavailable') {
         setError(c.discountGone((discount || {}).code || code.trim().toUpperCase()));
         setDiscount(null);
       } else {
         console.error('Error opening checkout:', err);
         setError(c.checkoutFailed);
-        if (err.status === 401) refreshUser();
       }
     } finally {
       if (!leaving) {
@@ -365,7 +392,7 @@ export default function PlansPage() {
     setBusy(true);
     setError('');
     try {
-      const result = await apiFetch('/api/stripe/create-portal-session', { method: 'POST', body: '{}' });
+      const result = await request('/api/stripe/create-portal-session', { method: 'POST', body: '{}' });
       if (!result?.url) throw new Error('No portal URL');
       window.location.assign(result.url);
     } catch (err) {
@@ -425,7 +452,7 @@ export default function PlansPage() {
   } else {
     body = (
       <>
-        <h1 className="text-[32px] leading-tight font-choice font-medium text-bc-text">{c.title}</h1>
+        <h1 tabIndex={-1} className="text-[32px] leading-tight font-choice font-medium text-bc-text outline-none">{c.title}</h1>
         {user?.email ? (
           <p className="mt-1 text-[15px] font-semibold text-bc-muted [overflow-wrap:anywhere]">
             {c.payingFor} <bdi>{user.email}</bdi>
@@ -454,17 +481,17 @@ export default function PlansPage() {
 
         <div className="mt-6">
           {problem}
-          <button type="button" onClick={pay} disabled={busy || codeBusy} className={`${primaryButton} mt-2 w-full`}>
+          <button type="button" onClick={pay} disabled={codeBusy && !busy} aria-disabled={busy} className={`${primaryButton} mt-2 w-full aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`}>
             {busy ? c.opening : c.pay}
           </button>
-          <p data-testid="charge-line" className="mt-3 text-[15px] leading-snug font-semibold text-bc-muted">
-            {chargeLine({ prices, plan, hebrew })}
-          </p>
           {discount ? (
-            <p role="status" data-testid="discount-note" className="mt-2 text-[15px] leading-snug font-bold text-bc-text">
+            <p role="status" data-testid="discount-note" className="mt-3 text-[15px] leading-snug font-bold text-bc-text">
               {c.discountNote(discount.code, discount.percentOff)}
             </p>
           ) : null}
+          <p data-testid="charge-line" className="mt-3 text-[15px] leading-snug font-semibold text-bc-muted">
+            {chargeLine({ prices, plan, hebrew, percentOff: discount?.percentOff })}
+          </p>
         </div>
 
         <div className="mt-6 border-t border-bc-border pt-2">
@@ -514,7 +541,7 @@ export default function PlansPage() {
 
   return (
     <AccountShell>
-      <div className="mx-auto max-w-xl px-4 sm:px-6 py-10 lg:py-14">{body}</div>
+      <div ref={content} className="mx-auto max-w-xl px-4 sm:px-6 py-10 lg:py-14">{body}</div>
     </AccountShell>
   );
 }

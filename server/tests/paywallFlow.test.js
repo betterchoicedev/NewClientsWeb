@@ -272,7 +272,7 @@ test('getStatus ends a free month whose date passed and reports trial_expired', 
 
 // ── checkout and prices for free-month users ──────────────────────────────────
 
-function loadBillingWith({ clientRow, company = null, paywallSettings = [], subscriptions = [], stripeSubs = [], customers = [], openSessions = [] }) {
+function loadBillingWith({ clientRow, company = null, paywallSettings = [], subscriptions = [], stripeSubs = [], customers = [], openSessions = [], promos = [] }) {
   const created = [];
   const expired = [];
   const saved = [];
@@ -283,19 +283,26 @@ function loadBillingWith({ clientRow, company = null, paywallSettings = [], subs
       sessions: {
         create: async (cfg) => {
           created.push(cfg);
-          const session = { id: `cs_${created.length}`, url: 'https://checkout', created: created.length, mode: cfg.mode, metadata: cfg.metadata };
+          const session = { id: `cs_${created.length}`, url: 'https://checkout', created: created.length, mode: cfg.mode, metadata: cfg.metadata, success_url: cfg.success_url, customer: cfg.customer };
           sessions.push(session);
           return session;
         },
-        list: async () => ({ data: sessions.filter((s) => !expired.includes(s.id)) }),
+        list: async ({ customer }) => ({
+          data: sessions
+            .filter((s) => (s.customer || 'cus_1') === customer)
+            .map((s) => ({ ...s, status: expired.includes(s.id) ? 'expired' : 'open' })),
+        }),
         expire: async (id) => {
           if (expired.includes(id)) throw new Error('This session is not open');
           expired.push(id);
         },
       },
     },
-    customers: { list: async () => ({ data: customers }), create: async () => ({ id: 'cus_1' }), update: async () => ({}) },
-    promotionCodes: { list: async () => ({ data: [] }) },
+    customers: {
+      list: async ({ email }) => ({ data: customers.filter((c) => c.email === email) }),
+      search: async ({ query }) => ({ data: customers.filter((c) => query === `metadata['user_id']:'${c.metadata?.user_id}'`) }),
+      create: async () => ({ id: 'cus_1' }), update: async () => ({}) },
+    promotionCodes: { list: async ({ code }) => ({ data: promos.filter((p) => p.code === code) }) },
     subscriptions: {
       list: async ({ customer }) => ({ data: stripeSubs.filter((sub) => sub.customer === customer) }),
       retrieve: async (id) => {
@@ -618,7 +625,7 @@ test('checkout: when the customer or the older payment page cannot be checked, n
 
 test('checkout: an older page paid while we were closing it is not sold again', async () => {
   const stripeSubs = [];
-  const { ctrl, created, updated, stripe } = loadBillingWith({
+  const { ctrl, created, saved, stripe } = loadBillingWith({
     clientRow: {},
     stripeSubs,
     openSessions: [{ id: 'cs_old', mode: 'subscription', metadata: { user_id: 'u1' } }],
@@ -631,7 +638,7 @@ test('checkout: an older page paid while we were closing it is not sold again', 
   await ctrl.createCheckoutSession(webReq, res);
   assert.equal(res.body.code, 'already_subscribed');
   assert.equal(created.length, 0);
-  assert.deepEqual(updated.map((sub) => sub.metadata.user_id), ['u1']);
+  assert.deepEqual(saved, ['sub_1']);
 });
 
 test('checkout: a price or date that is not what the page showed is not sold', async () => {
@@ -642,9 +649,19 @@ test('checkout: a price or date that is not what the page showed is not sold', a
     return [res.body.code || 'sold', created.length];
   };
   const expiredMonth = { clientRow: { subscription_type: 'free_month', subscription_status: 'trial_expired' } };
-  assert.deepEqual(await send(expiredMonth, { dollars: 144, chargedToday: true }), ['sold', 1]);
-  assert.deepEqual(await send(expiredMonth, { dollars: 90, chargedToday: true }), ['offer_changed', 0]);
-  assert.deepEqual(await send(expiredMonth, { dollars: 144, chargedToday: false }), ['offer_changed', 0]);
+  const inDays = (days) => new Date(Date.now() + days * DAY).toISOString();
+  assert.deepEqual(await send(expiredMonth, { dollars: 144, firstChargeAt: null }), ['sold', 1]);
+  assert.deepEqual(await send(expiredMonth, { dollars: 90, firstChargeAt: null }), ['offer_changed', 0]);
+  assert.deepEqual(await send(expiredMonth, { dollars: 144, firstChargeAt: inDays(30) }), ['offer_changed', 0]);
+
+  // Free days, but not the ones the page promised.
+  const freeMonth = { clientRow: { subscription_type: 'free_month', subscription_status: 'trialing', subscription_expires_at: inDays(20) } };
+  assert.deepEqual(await send(freeMonth, { dollars: 144, firstChargeAt: inDays(20) }), ['sold', 1]);
+  assert.deepEqual(await send(freeMonth, { dollars: 144, firstChargeAt: inDays(23) }), ['offer_changed', 0]);
+
+  // The page was opened for someone else.
+  assert.deepEqual(await send(expiredMonth, { userId: 'u2', dollars: 144, firstChargeAt: null }), ['other_account', 0]);
+  assert.deepEqual(await send(expiredMonth, { userId: 'u1', dollars: 144, firstChargeAt: null }), ['sold', 1]);
 
   // A coach's own price is kept in dollars, the general one in cents.
   const coach = {
@@ -654,8 +671,51 @@ test('checkout: a price or date that is not what the page showed is not sold', a
       companyConfig: { pricing: { offer: { monthlyPriceId: 'price_cm', yearlyPriceId: 'price_cy', monthlyDollars: 9.5, yearlyDollars: 90, trialDays: 7 } } },
     },
   };
-  assert.deepEqual(await send(coach, { dollars: 90, chargedToday: false }), ['sold', 1]);
-  assert.deepEqual(await send(coach, { dollars: 144, chargedToday: false }), ['offer_changed', 0]);
+  assert.deepEqual(await send(coach, { dollars: 90, firstChargeAt: inDays(7) }), ['sold', 1]);
+  assert.deepEqual(await send(coach, { dollars: 144, firstChargeAt: inDays(7) }), ['offer_changed', 0]);
+});
+
+test('checkout: when the free month cannot be read, nobody is charged early', async () => {
+  const { ctrl, created } = loadBillingWith({ clientRow: {} });
+  const { clientDB } = require('../config/db');
+  const { from } = clientDB;
+  clientDB.from = (table) => {
+    if (table !== 'clients') return from(table);
+    const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: null, error: { message: 'down' } }) };
+    return q;
+  };
+  const res = fakeRes();
+  await ctrl.createCheckoutSession(webReq, res);
+  assert.equal(res.statusCode, 500);
+  assert.equal(created.length, 0);
+});
+
+test('checkout: an open page under the email they had before is closed too', async () => {
+  const { ctrl, expired } = loadBillingWith({
+    clientRow: {},
+    customers: [{ id: 'cus_old', email: 'old@example.com', metadata: { user_id: 'u1' } }],
+    openSessions: [{ id: 'cs_old', customer: 'cus_old', mode: 'subscription', metadata: { user_id: 'u1' } }],
+  });
+  await ctrl.createCheckoutSession(webReq, fakeRes());
+  assert.deepEqual(expired, ['cs_old']);
+});
+
+test('checkout: at the same moment, a request never gets a payment page with another choice', async () => {
+  const { ctrl, created, expired, stripe } = loadBillingWith({ clientRow: {} });
+  const { create } = stripe.checkout.sessions;
+  stripe.checkout.sessions.create = async (cfg) => {
+    const session = await create(cfg);
+    await until(() => created.length === 2);
+    return session;
+  };
+  const answers = [fakeRes(), fakeRes()];
+  await Promise.all(['yearly', 'monthly'].map((plan, i) =>
+    ctrl.createCheckoutSession({ ...webReq, body: { ...webReq.body, plan } }, answers[i])));
+  assert.deepEqual(expired, ['cs_1']);
+  const given = answers.map((res) => res.body.sessionId || res.body.code).sort();
+  assert.deepEqual(given, ['checkout_replaced', 'cs_2']);
+  const winner = answers.findIndex((res) => res.body.sessionId === 'cs_2');
+  assert.equal(created[1].metadata.plan, ['yearly', 'monthly'][winner]);
 });
 
 test('website checkout: a promised discount that Stripe does not have is not dropped in silence', async () => {

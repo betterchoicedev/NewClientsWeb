@@ -112,7 +112,7 @@ export const getCurrentUser = async () => {
     if (!session?.access_token) {
       return { user: null, error: null };
     }
-    const result = await apiFetch('/api/auth/me');
+    const result = await apiFetch('/api/auth/me', { timeoutMs: 20000 });
     return { user: result.user, error: null };
   } catch (error) {
     // Only a refused sign-in ends the session. A lost connection does not.

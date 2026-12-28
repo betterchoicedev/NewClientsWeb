@@ -40,10 +40,17 @@ export function firstChargeDate(prices, now = new Date()) {
 }
 
 /** The whole deal in one line, right under the button: how much, when, and how to stop it. */
-export function chargeLine({ prices, plan, hebrew, now }) {
+export function chargeLine({ prices, plan, hebrew, now, percentOff }) {
   const yearly = plan === 'yearly';
   const amount = money(yearly ? prices.yearlyDollars : prices.monthlyDollars, hebrew);
   const first = firstChargeDate(prices, now);
+  if (percentOff) {
+    // Whether a discount also counts for the renewals is set in Stripe, so its page says the amounts.
+    const day = first?.toLocaleDateString(hebrew ? 'he-IL' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+    return hebrew
+      ? `${first ? `אין חיוב היום. ב-${day} נחייב` : 'היום נחייב'} ${amount} (דולר אמריקאי) פחות ${percentOff}%. המחיר המדויק, גם לחידושים, מופיע בעמוד התשלום. המנוי מתחדש בכל ${yearly ? 'שנה' : 'חודש'} עד לביטול בעמוד החשבון.`
+      : `${first ? `No charge today. On ${day} we charge` : 'Today we charge'} ${amount} (US dollars) minus ${percentOff}%. The payment page shows the exact price, also for renewals. It renews every ${yearly ? 'year' : 'month'} until you cancel on your account page.`;
+  }
   if (!first) {
     return hebrew
       ? `נחייב ${amount} (דולר אמריקאי) ${yearly ? 'לשנה' : 'לחודש'} היום, ושוב בכל ${yearly ? 'שנה' : 'חודש'} עד לביטול. אפשר לבטל בעמוד החשבון.`

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { getCurrentUser, signOut as authSignOut } from '../supabase/auth';
-import { getStoredSession } from '../lib/apiClient';
+import { getStoredSession, SESSION_KEY } from '../lib/apiClient';
 
 const AuthContext = createContext({});
 
@@ -49,8 +49,16 @@ export const AuthProvider = ({ children }) => {
     const onAuthChanged = () => {
       refreshUser();
     };
+    // Signed out, or in as someone else, in another tab.
+    const onOtherTab = (event) => {
+      if (event.key === SESSION_KEY || event.key === null) refreshUser();
+    };
     window.addEventListener('bc-auth-changed', onAuthChanged);
-    return () => window.removeEventListener('bc-auth-changed', onAuthChanged);
+    window.addEventListener('storage', onOtherTab);
+    return () => {
+      window.removeEventListener('bc-auth-changed', onAuthChanged);
+      window.removeEventListener('storage', onOtherTab);
+    };
   }, [refreshUser]);
 
   const signOut = async () => {

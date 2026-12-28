@@ -7,7 +7,9 @@ const PAGES = new Set(['/account', '/plans']);
 const PAID = /^\/plans\?session_id=cs_[A-Za-z0-9_]{1,200}$/;
 const known = (path) => PAGES.has(path) || PAID.test(path || '');
 
-export function rememberAfterLogin(path) {
+export function rememberAfterLogin(from) {
+  // Back from a payment page they closed: the plans.
+  const path = from === '/plans?checkout=cancel' ? '/plans' : from;
   try {
     if (known(path) && path !== HOME) sessionStorage.setItem(KEY, path);
     else sessionStorage.removeItem(KEY);

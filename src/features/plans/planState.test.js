@@ -51,10 +51,20 @@ test('signing in returns to the plans, and never to an address from outside', ()
 test('signing in on the way back from paying keeps the payment to confirm, and nothing else', () => {
   rememberAfterLogin('/plans?session_id=cs_live_a1B2');
   expect(afterLoginPath()).toBe('/plans?session_id=cs_live_a1B2');
-  for (const bad of ['/plans?session_id=x', '/plans?session_id=cs_1&next=//evil', '//evil/plans?session_id=cs_1', '/plans?checkout=cancel']) {
+  for (const bad of ['/plans?session_id=x', '/plans?session_id=cs_1&next=//evil', '//evil/plans?session_id=cs_1']) {
     rememberAfterLogin(bad);
     expect(afterLoginPath()).toBe('/account');
   }
+  rememberAfterLogin('/plans?checkout=cancel');
+  expect(afterLoginPath()).toBe('/plans');
+});
+
+test('with a discount the line never states the full price as the charge', () => {
+  const prices = { monthlyDollars: 15, yearlyDollars: 144, trialDays: 0 };
+  const line = chargeLine({ prices, plan: 'yearly', percentOff: 20 });
+  expect(line).toContain('$144 (US dollars) minus 20%');
+  expect(line).not.toContain('We charge $144 (US dollars) for');
+  expect(chargeLine({ prices: { ...prices, trialDays: 30 }, plan: 'yearly', percentOff: 20, hebrew: true })).toContain('פחות 20%');
 });
 
 test('the picked plan and discount come back for the same person only', () => {
