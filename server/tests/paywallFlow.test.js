@@ -272,12 +272,28 @@ test('getStatus ends a free month whose date passed and reports trial_expired', 
 
 // ── checkout and prices for free-month users ──────────────────────────────────
 
-function loadBillingWith({ clientRow, company = null, paywallSettings = [], subscriptions = [] }) {
+function loadBillingWith({ clientRow, company = null, paywallSettings = [], subscriptions = [], stripeSubs = [], customers = [], openSessions = [] }) {
   const created = [];
+  const expired = [];
+  const saved = [];
   const stripeStub = {
-    checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; } } },
-    customers: { list: async () => ({ data: [] }), create: async () => ({ id: 'cus_1' }), update: async () => ({}) },
+    checkout: {
+      sessions: {
+        create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; },
+        list: async () => ({ data: openSessions }),
+        expire: async (id) => { expired.push(id); },
+      },
+    },
+    customers: { list: async () => ({ data: customers }), create: async () => ({ id: 'cus_1' }), update: async () => ({}) },
     promotionCodes: { list: async () => ({ data: [] }) },
+    subscriptions: {
+      list: async ({ customer }) => ({ data: stripeSubs.filter((sub) => sub.customer === customer) }),
+      retrieve: async (id) => {
+        const hit = stripeSubs.find((sub) => sub.id === id);
+        if (!hit) throw Object.assign(new Error('No such subscription'), { code: 'resource_missing' });
+        return hit;
+      },
+    },
   };
   const clientDB = fakeDB({
     clients: [{ user_id: 'u1', ...clientRow }],
@@ -291,11 +307,12 @@ function loadBillingWith({ clientRow, company = null, paywallSettings = [], subs
     getMembershipOffer: async () => ({ monthlyCents: 1500, yearlyCents: 14400, monthlyPriceId: 'price_global_m', yearlyPriceId: 'price_global_y' }),
     toPublicOffer: () => ({ monthlyDollars: 15, yearlyDollars: 144, yearlyPerMonthDollars: 12, savingsDollars: 36 }),
   });
-  stubModule('services/stripe.service.js', { handleCheckoutCompleted: async () => {}, handleSubscriptionCreated: async () => {} });
+  stubModule('services/stripe.service.js', { handleCheckoutCompleted: async () => {}, handleSubscriptionCreated: async (sub) => { saved.push(sub.id); } });
+  stubModule('services/whatsapp.service.js', { sendWhatsAppWelcomeByUserId: async () => ({ success: true }) });
   stubModule('modules/onboarding/onboarding.service.js', { resolveUserCompany: async () => company });
   const ctrlPath = require.resolve('../modules/billing/billing.controller');
   delete require.cache[ctrlPath];
-  return { ctrl: require(ctrlPath), created };
+  return { ctrl: require(ctrlPath), created, saved, expired };
 }
 
 function fakeRes() {
@@ -450,4 +467,106 @@ test('getStatus returns free month progress: meals, days logged and weight chang
   const status = await svc.getStatus('u1', dbs);
   assert.equal(status.freeMonth.expired, false);
   assert.deepEqual(status.freeMonth.progress, { mealsLogged: 3, daysLogged: 2, weightChangeKg: -2.4 });
+});
+
+// ── the website's plans page and paying twice ─────────────────────────────────
+
+const { MEMBERSHIP_MONTHLY_PRICE_ID } = require('../utils/constants');
+const membershipSub = (over = {}) => ({
+  id: 'sub_1',
+  customer: 'cus_1',
+  status: 'active',
+  metadata: { user_id: 'u1' },
+  items: { data: [{ price: { id: MEMBERSHIP_MONTHLY_PRICE_ID, product: 'prod_x' } }] },
+  ...over,
+});
+const webReq = { ...checkoutReq, headers: { origin: 'https://site.example/' }, body: { plan: 'yearly', returnTo: 'plans' } };
+
+test('website checkout: comes back to the plans page and stays in US dollars', async () => {
+  const { ctrl, created } = loadBillingWith({ clientRow: { subscription_type: null } });
+  await ctrl.createCheckoutSession(webReq, fakeRes());
+  assert.equal(created[0].success_url, 'https://site.example/plans?session_id={CHECKOUT_SESSION_ID}');
+  assert.equal(created[0].cancel_url, 'https://site.example/plans?checkout=cancel');
+  assert.deepEqual(created[0].adaptive_pricing, { enabled: false });
+  assert.equal(created[0].metadata.plan, 'yearly');
+});
+
+test('app checkout: still comes back to the app', async () => {
+  const { ctrl, created } = loadBillingWith({ clientRow: { subscription_type: null } });
+  await ctrl.createCheckoutSession({ ...checkoutReq, body: { plan: 'yearly', returnToApp: true, returnTo: 'plans' } }, fakeRes());
+  assert.match(created[0].success_url, /^betterchoicemobile:/);
+});
+
+for (const status of ['trialing', 'active', 'past_due', 'unpaid']) {
+  test(`checkout: a ${status} membership is never sold twice`, async () => {
+    const { ctrl, created, saved } = loadBillingWith({ clientRow: {}, stripeSubs: [membershipSub({ status })] });
+    const res = fakeRes();
+    await ctrl.createCheckoutSession(webReq, res);
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.code, 'already_subscribed');
+    assert.equal(created.length, 0);
+    // A payment whose webhook never arrived is saved on the way, so the account opens.
+    assert.deepEqual(saved, ['sub_1']);
+  });
+}
+
+test('checkout: the app cannot buy a second membership either', async () => {
+  const { ctrl, created } = loadBillingWith({ clientRow: {}, stripeSubs: [membershipSub()] });
+  const res = fakeRes();
+  await ctrl.createCheckoutSession(checkoutReq, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(created.length, 0);
+});
+
+test('checkout: a membership under an older Stripe customer still counts', async () => {
+  const { ctrl } = loadBillingWith({
+    clientRow: {},
+    stripeSubs: [membershipSub({ customer: 'cus_old' })],
+    subscriptions: [{ user_id: 'u1', stripe_subscription_id: 'sub_1', status: 'active' }],
+  });
+  const res = fakeRes();
+  await ctrl.createCheckoutSession(webReq, res);
+  assert.equal(res.statusCode, 409);
+});
+
+test('checkout: ended, unrelated or someone else\'s subscriptions do not block a purchase', async () => {
+  const cases = {
+    ended: { stripeSubs: [membershipSub({ status: 'canceled' })] },
+    'our row says active, Stripe says ended': {
+      stripeSubs: [membershipSub({ status: 'canceled', customer: 'cus_old' })],
+      subscriptions: [{ user_id: 'u1', stripe_subscription_id: 'sub_1', status: 'active' }],
+    },
+    'our row points at nothing': { subscriptions: [{ user_id: 'u1', stripe_subscription_id: 'sub_gone', status: 'active' }] },
+    'coaching, not a membership': { stripeSubs: [membershipSub({ items: { data: [{ price: { id: 'price_coaching', product: 'prod_coaching' } }] } })] },
+    'another account with the same email': { stripeSubs: [membershipSub({ metadata: { user_id: 'u2' } })] },
+  };
+  for (const [name, setup] of Object.entries(cases)) {
+    const { ctrl, created } = loadBillingWith({ clientRow: {}, ...setup });
+    const res = fakeRes();
+    await ctrl.createCheckoutSession(webReq, res);
+    assert.equal(res.statusCode, 200, `${name}: ${JSON.stringify(res.body)}`);
+    assert.equal(created.length, 1, name);
+  }
+});
+
+test('checkout: opening a new one closes this person\'s older unpaid one, and only theirs', async () => {
+  const { ctrl, created, expired } = loadBillingWith({
+    clientRow: {},
+    openSessions: [
+      { id: 'cs_old', mode: 'subscription', metadata: { user_id: 'u1' } },
+      { id: 'cs_other', mode: 'subscription', metadata: { user_id: 'u2' } },
+    ],
+  });
+  await ctrl.createCheckoutSession(webReq, fakeRes());
+  assert.deepEqual(expired, ['cs_old']);
+  assert.equal(created.length, 1);
+});
+
+test('checkout: when Stripe cannot say, nothing is sold', async () => {
+  const { ctrl, created } = loadBillingWith({ clientRow: {} });
+  require('../config/stripe').subscriptions.list = async () => { throw new Error('stripe is down'); };
+  const res = fakeRes();
+  await ctrl.createCheckoutSession(webReq, res);
+  assert.equal(res.statusCode, 500);
+  assert.equal(created.length, 0);
 });

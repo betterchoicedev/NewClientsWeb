@@ -131,8 +131,10 @@ function loadControllerWith({ company }) {
       update: async () => ({}),
     },
     promotionCodes: { list: async () => ({ data: [] }) },
+    subscriptions: { list: async () => ({ data: [] }) },
   };
-  const dbStub = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) };
+  const noRows = { in: () => ({ order: () => ({ limit: async () => ({ data: [] }) }) }) };
+  const dbStub = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }), ...noRows }) }) }) };
   stubModule('config/stripe.js', stripeStub);
   stubModule('config/db.js', { clientDB: dbStub, adminDB: dbStub, supabaseAuth: dbStub });
   stubModule('services/membership-pricing.js', {

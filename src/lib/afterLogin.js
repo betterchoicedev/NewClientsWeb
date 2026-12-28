@@ -1,0 +1,23 @@
+// Where to go after signing in. Kept in this tab, because Google sign-in leaves the site and comes
+// back on another page. Only known pages: an address from outside is never followed.
+const KEY = 'bc_after_login';
+const HOME = '/account';
+const PAGES = new Set(['/account', '/plans']);
+
+export function rememberAfterLogin(path) {
+  try {
+    if (PAGES.has(path) && path !== HOME) sessionStorage.setItem(KEY, path);
+    else sessionStorage.removeItem(KEY);
+  } catch {
+    // Storage is blocked: they land on the account page, which links to the plans.
+  }
+}
+
+export function afterLoginPath() {
+  try {
+    const path = sessionStorage.getItem(KEY);
+    return PAGES.has(path) ? path : HOME;
+  } catch {
+    return HOME;
+  }
+}

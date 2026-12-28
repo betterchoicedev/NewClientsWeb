@@ -15,6 +15,7 @@ const {
   offerPlanForPrice,
   toPublicCompanyOffer,
   offerSubscriptionMetadata,
+  isCompanyOfferSubscription,
   buildOfferProgress,
   getUserCompanyOffer,
 } = require('../../services/company-offer');
@@ -57,6 +58,50 @@ async function hadSubscriptionBefore(userId) {
   } catch (err) {
     console.warn('Could not check for an earlier subscription', err.message);
     return false;
+  }
+}
+
+// A membership in one of these states is still being billed.
+const LIVE_SUBSCRIPTION_STATUSES = new Set(['trialing', 'active', 'past_due', 'unpaid']);
+
+function isLiveMembership(subscription, userId) {
+  if (!LIVE_SUBSCRIPTION_STATUSES.has(subscription?.status)) return false;
+  // Two accounts can share one Stripe customer (same email): only this user's own counts.
+  const owner = subscription.metadata?.user_id;
+  if (owner && owner !== userId) return false;
+  const price = subscription.items?.data?.[0]?.price;
+  return isMembershipPrice(price?.id, price?.product) || isCompanyOfferSubscription(subscription);
+}
+
+// The membership this user already pays for, or null. Asks Stripe, not only our table: our row
+// arrives by webhook, so it can be missing right after a payment or stale after a cancellation.
+async function findLiveMembership(userId, customerId) {
+  if (customerId) {
+    const { data } = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 });
+    const live = (data || []).find((sub) => isLiveMembership(sub, userId));
+    if (live) return live;
+  }
+  // The saved row can belong to an older Stripe customer (the email changed since).
+  const row = await findCurrentSubscription(userId);
+  if (!row?.stripe_subscription_id) return null;
+  try {
+    const sub = await stripe.subscriptions.retrieve(row.stripe_subscription_id);
+    return isLiveMembership(sub, userId) ? sub : null;
+  } catch (err) {
+    if (err?.code === 'resource_missing') return null;
+    throw err;
+  }
+}
+
+// Closes this user's older unpaid checkouts, so two open payment pages cannot both be paid.
+async function expireOpenCheckouts(userId, customerId) {
+  if (!customerId) return;
+  try {
+    const { data } = await stripe.checkout.sessions.list({ customer: customerId, status: 'open', limit: 20 });
+    const own = (data || []).filter((s) => s.mode === 'subscription' && s.metadata?.user_id === userId);
+    await Promise.all(own.map((s) => stripe.checkout.sessions.expire(s.id)));
+  } catch (err) {
+    console.warn('Could not close older checkouts', err.message);
   }
 }
 
@@ -296,13 +341,20 @@ async function createCheckoutSession(req, res) {
     const customerEmail = req.authUser?.email || req.clientRecord?.email || null;
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin.replace(/\/$/, '') : null;
     const returnToApp = req.body?.returnToApp === true;
+    // The website's plans page: come back to it either way, so it can confirm or offer the plans again.
+    const returnToPlans = !returnToApp && req.body?.returnTo === 'plans';
+    const plansUrl = `${origin || 'https://betterchoice.one'}/plans`;
     const successUrl = returnToApp
       ? 'betterchoicemobile://onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}'
+      : returnToPlans
+      ? `${plansUrl}?session_id={CHECKOUT_SESSION_ID}`
       : origin
         ? `${origin}/payment-success?session_id={CHECKOUT_SESSION_ID}`
         : 'https://betterchoice.one/payment-success?session_id={CHECKOUT_SESSION_ID}';
     const cancelUrl = returnToApp
       ? 'betterchoicemobile://onboarding?checkout=cancel'
+      : returnToPlans
+      ? `${plansUrl}?checkout=cancel`
       : origin
         ? `${origin}/profile?onboarding=payment`
         : 'https://betterchoice.one/payment-cancel';
@@ -329,9 +381,9 @@ async function createCheckoutSession(req, res) {
       metadata: { priceId, user_id: userId, ...safeMeta },
       allow_promotion_codes: true,
     };
-    // The app shows its prices in US dollars, so its checkout stays in US dollars too.
-    // The store rules want one currency from the plans screen to the payment page.
-    if (returnToApp) sessionConfig.adaptive_pricing = { enabled: false };
+    // The app and the website's plans page show prices in US dollars, so checkout stays in US
+    // dollars too: one currency from the plans to the payment page.
+    if (returnToApp || returnToPlans) sessionConfig.adaptive_pricing = { enabled: false };
 
     if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
       try {
@@ -363,6 +415,18 @@ async function createCheckoutSession(req, res) {
     } catch (customerError) {
       console.error('Error handling customer:', customerError);
       if (customerEmail) sessionConfig.customer_email = customerEmail;
+    }
+
+    // Never sell a second membership to someone who already has one.
+    if (membershipPlan) {
+      const live = await findLiveMembership(userId, sessionConfig.customer);
+      if (live) {
+        // Paid, but our own record never arrived: save it now, so the account opens.
+        const { sendWhatsAppWelcomeByUserId } = require('../../services/whatsapp.service');
+        await handleSubscriptionCreated(live, { clientDB, adminDB, sendWhatsAppWelcomeByUserId });
+        return res.status(409).json({ error: 'You already have a subscription', code: 'already_subscribed' });
+      }
+      await expireOpenCheckouts(userId, sessionConfig.customer);
     }
 
     const boundMeta = { user_id: userId, price_id: priceId, created_at: new Date().toISOString(), ...safeMeta, ...(offerMeta || {}) };

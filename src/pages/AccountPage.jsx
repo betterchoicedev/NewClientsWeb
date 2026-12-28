@@ -52,7 +52,8 @@ const copy = {
     retry: 'Try again',
     yourPlan: 'Your plan',
     noPlan: 'No active plan',
-    noPlanDetail: 'Plans are available in the app. Billing shows up here after you subscribe.',
+    noPlanDetail: 'Billing shows up here after you subscribe.',
+    seePlans: 'See plans',
     monthly: 'Monthly',
     yearly: 'Yearly',
     plan: 'Plan',
@@ -118,7 +119,8 @@ const copy = {
     retry: 'נסו שוב',
     yourPlan: 'המנוי שלך',
     noPlan: 'אין מנוי פעיל',
-    noPlanDetail: 'המנויים זמינים באפליקציה. אחרי הרשמה למנוי, החיוב יופיע כאן.',
+    noPlanDetail: 'אחרי הרשמה למנוי, החיוב יופיע כאן.',
+    seePlans: 'לראות מסלולים',
     monthly: 'חודשי',
     yearly: 'שנתי',
     plan: 'מנוי',
@@ -488,6 +490,7 @@ function SubscriptionSection({ c, language }) {
       <div>
         <p className="text-[15px] font-bold text-bc-text">{c.noPlan}</p>
         <p className="mt-1 text-[15px] font-semibold text-bc-muted">{c.noPlanDetail}</p>
+        <Link to="/plans" className={`${secondaryButton} mt-5`}>{c.seePlans}</Link>
       </div>
     );
   }
