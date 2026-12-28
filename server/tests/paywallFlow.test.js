@@ -652,12 +652,12 @@ test('checkout: a price or date that is not what the page showed is not sold', a
   const inDays = (days) => new Date(Date.now() + days * DAY).toISOString();
   assert.deepEqual(await send(expiredMonth, { dollars: 144, firstChargeAt: null }), ['sold', 1]);
   assert.deepEqual(await send(expiredMonth, { dollars: 90, firstChargeAt: null }), ['offer_changed', 0]);
-  assert.deepEqual(await send(expiredMonth, { dollars: 144, firstChargeAt: inDays(30) }), ['offer_changed', 0]);
+  assert.deepEqual(await send(expiredMonth, { dollars: 144, trialDays: 30 }), ['offer_changed', 0]);
 
   // Free days, but not the ones the page promised.
   const freeMonth = { clientRow: { subscription_type: 'free_month', subscription_status: 'trialing', subscription_expires_at: inDays(20) } };
-  assert.deepEqual(await send(freeMonth, { dollars: 144, firstChargeAt: inDays(20) }), ['sold', 1]);
-  assert.deepEqual(await send(freeMonth, { dollars: 144, firstChargeAt: inDays(23) }), ['offer_changed', 0]);
+  assert.deepEqual(await send(freeMonth, { dollars: 144, trialDays: 19, firstChargeAt: inDays(20) }), ['sold', 1]);
+  assert.deepEqual(await send(freeMonth, { dollars: 144, trialDays: 19, firstChargeAt: inDays(23) }), ['offer_changed', 0]);
 
   // The page was opened for someone else.
   assert.deepEqual(await send(expiredMonth, { userId: 'u2', dollars: 144, firstChargeAt: null }), ['other_account', 0]);
@@ -671,8 +671,9 @@ test('checkout: a price or date that is not what the page showed is not sold', a
       companyConfig: { pricing: { offer: { monthlyPriceId: 'price_cm', yearlyPriceId: 'price_cy', monthlyDollars: 9.5, yearlyDollars: 90, trialDays: 7 } } },
     },
   };
-  assert.deepEqual(await send(coach, { dollars: 90, firstChargeAt: inDays(7) }), ['sold', 1]);
-  assert.deepEqual(await send(coach, { dollars: 144, firstChargeAt: inDays(7) }), ['offer_changed', 0]);
+  assert.deepEqual(await send(coach, { dollars: 90, trialDays: 7 }), ['sold', 1]);
+  assert.deepEqual(await send(coach, { dollars: 144, trialDays: 7 }), ['offer_changed', 0]);
+  assert.deepEqual(await send(coach, { dollars: 90, trialDays: 60 }), ['offer_changed', 0]);
 });
 
 test('checkout: when the free month cannot be read, nobody is charged early', async () => {
@@ -733,4 +734,33 @@ test('grantFreeMonth does not replace a membership paid for on the website', asy
   dbs.clientDB.tables.stripe_subscriptions = [{ user_id: 'u1', stripe_subscription_id: 'sub_1', status: 'trialing' }];
   await svc.grantFreeMonth('u1', dbs);
   assert.equal(dbs.clientDB.tables.clients[0].subscription_type, 'membership');
+});
+
+test('checkout: a saved Stripe customer that no longer exists does not stop a purchase', async () => {
+  const { ctrl, created, stripe } = loadBillingWith({
+    clientRow: {},
+    subscriptions: [{ user_id: 'u1', stripe_subscription_id: 'sub_gone', stripe_customer_id: 'cus_gone', status: 'cancelled' }],
+  });
+  const gone = (list) => async (query) => {
+    if (query.customer === 'cus_gone') throw Object.assign(new Error('No such customer'), { code: 'resource_missing' });
+    return list(query);
+  };
+  stripe.subscriptions.list = gone(stripe.subscriptions.list);
+  stripe.checkout.sessions.list = gone(stripe.checkout.sessions.list);
+  const res = fakeRes();
+  await ctrl.createCheckoutSession(webReq, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(created.length, 1);
+});
+
+test('checkout: a plan on a shared Stripe customer that our records give to someone else is not theirs', async () => {
+  const shared = membershipSub({ metadata: {} });
+  const { ctrl, created, saved, updated } = loadBillingWith({
+    clientRow: {},
+    stripeSubs: [shared],
+    subscriptions: [{ user_id: 'u2', stripe_subscription_id: 'sub_1', status: 'active' }],
+  });
+  await ctrl.createCheckoutSession(webReq, fakeRes());
+  assert.equal(created.length, 1);
+  assert.deepEqual([saved, updated], [[], []]);
 });

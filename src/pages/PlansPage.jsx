@@ -8,7 +8,7 @@ import { rememberAfterLogin } from '../lib/afterLogin';
 import AccountShell from '../components/brand/AccountShell';
 import { card, field, fieldLabel, focusClass, primaryButton, secondaryButton } from '../components/brand/ui';
 import { applyCode } from '../features/plans/applyCode';
-import { chargeLine, firstChargeDate, money, planView } from '../features/plans/planState';
+import { chargeLine, money, planView } from '../features/plans/planState';
 import { savedChoice, saveChoice } from '../features/plans/savedChoice';
 
 const CONFIRM_TRIES = 10;
@@ -269,8 +269,8 @@ function Plans() {
             body: JSON.stringify({ sessionId: id }),
           });
           processed = Boolean(result?.success);
-          // Someone else's payment link: show this account's own page.
-          if (result?.mine === false) {
+          // Someone else's payment link, or an old one of a plan that ended: show their own page as it is now.
+          if (result?.mine === false || result?.ended) {
             load();
             return;
           }
@@ -339,7 +339,8 @@ function Plans() {
       shown: {
         userId,
         dollars: plan === 'yearly' ? prices.yearlyDollars : prices.monthlyDollars,
-        firstChargeAt: firstChargeDate(prices)?.toISOString() || null,
+        trialDays: prices.trialDays || 0,
+        firstChargeAt: prices.firstChargeAt || null,
       },
     }),
   });

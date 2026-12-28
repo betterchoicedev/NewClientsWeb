@@ -344,10 +344,10 @@ async function handleSubscriptionCreated(subscription, { clientDB, adminDB, send
 async function handleSubscriptionUpdated(subscription, { clientDB, adminDB }) {
   console.log('🔄 Processing subscription update:', subscription.id);
   try {
-    const userId = subscription.metadata?.user_id;
-    if (!userId) console.warn('⚠️ No user_id found in subscription metadata');
-
     const { data: existingSubscription } = await clientDB.from('stripe_subscriptions').select('*').eq('stripe_subscription_id', subscription.id).single();
+    // Our row first: Stripe can still have the login they used before.
+    const userId = existingSubscription?.user_id || subscription.metadata?.user_id;
+    if (!userId) console.warn('⚠️ No user_id found for this subscription');
 
     const price     = subscription.items.data[0]?.price;
     const priceId   = price?.id;
@@ -391,7 +391,7 @@ async function handleSubscriptionUpdated(subscription, { clientDB, adminDB }) {
 
     try {
       const customer = await stripe.customers.retrieve(subscription.customer);
-      const metaUserId = subscription.metadata?.user_id || userId;
+      const metaUserId = userId;
       if (customer.email || metaUserId) {
         await updateSubscriptionInfo(
           customer.email,
@@ -421,11 +421,17 @@ async function handleSubscriptionUpdated(subscription, { clientDB, adminDB }) {
 }
 
 // True when this subscription is not what gives the user access: another one is being paid, or
-// they are on a free code. Then its end, or a failed payment on it, must not lock the account.
+// they are on a free code or in their free month. Then its end, or a failed payment on it, must not lock the account.
 async function hasOtherAccess(userId, subscriptionId, clientDB) {
   if (!userId) return false;
-  const { data: client } = await clientDB.from('clients').select('subscription_type').eq('user_id', userId).maybeSingle();
-  return client?.subscription_type === 'free_tier' || hasOtherLiveSubscription(userId, subscriptionId, clientDB);
+  const { data: client } = await clientDB
+    .from('clients')
+    .select('subscription_type, subscription_expires_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+  const inFreeMonth =
+    client?.subscription_type === 'free_month' && new Date(client.subscription_expires_at).getTime() > Date.now();
+  return client?.subscription_type === 'free_tier' || inFreeMonth || hasOtherLiveSubscription(userId, subscriptionId, clientDB);
 }
 
 async function hasOtherLiveSubscription(userId, endedSubscriptionId, clientDB) {
@@ -442,7 +448,8 @@ async function hasOtherLiveSubscription(userId, endedSubscriptionId, clientDB) {
       const other = await stripe.subscriptions.retrieve(row.stripe_subscription_id);
       if (other.status === 'active' || other.status === 'trialing') return true;
     } catch (err) {
-      if (err?.code !== 'resource_missing') return true;
+      // When Stripe cannot say, the webhook fails and Stripe sends it again.
+      if (err?.code !== 'resource_missing') throw err;
     }
   }
   return false;
@@ -459,12 +466,12 @@ async function handleSubscriptionDeleted(subscription, { clientDB, adminDB }) {
     if (deleteError) { console.error('❌ Error marking subscription as cancelled:', deleteError); return; }
     console.log('✅ Subscription marked as cancelled successfully');
 
-    let uid = subscription.metadata?.user_id;
-    if (!uid) {
-      const { data: subRow } = await clientDB.from('stripe_subscriptions').select('user_id').eq('stripe_subscription_id', subscription.id).maybeSingle();
-      uid = subRow?.user_id;
-    }
+    // Our row first: Stripe can still have the login they used before.
+    const { data: subRow } = await clientDB.from('stripe_subscriptions').select('user_id').eq('stripe_subscription_id', subscription.id).maybeSingle();
+    const uid = subRow?.user_id || subscription.metadata?.user_id;
     if (uid) await removeUserFromStripeUsageLog(uid, clientDB);
+    // Another membership is still being paid (a duplicate was removed): access stays.
+    if (uid && (await hasOtherAccess(uid, subscription.id, clientDB))) return;
 
     try {
       const price          = subscription.items.data[0]?.price;
@@ -477,19 +484,23 @@ async function handleSubscriptionDeleted(subscription, { clientDB, adminDB }) {
         commitmentEndDate.setMonth(commitmentEndDate.getMonth() + commitmentMonths);
       }
 
-      // Another membership is still being paid (a duplicate was removed): access stays.
-      if (uid && (await hasOtherAccess(uid, subscription.id, clientDB))) return;
-
       const customer = await stripe.customers.retrieve(subscription.customer);
       if (customer.email || uid) {
         // By user, not only by email: the email can differ between Stripe and the account.
-        await updateSubscriptionInfo(customer.email, 'cancelled', null, commitmentEndDate ? commitmentEndDate.toISOString() : null, { clientDB, adminDB, userId: uid });
+        const until = commitmentEndDate ? commitmentEndDate.toISOString() : null;
+        await updateSubscriptionInfo(customer.email, 'cancelled', null, until, { clientDB, adminDB, userId: uid });
+        // An account without a user code has no other link to its chat row.
+        if (uid) {
+          const { data: client } = await clientDB.from('clients').select('user_code').eq('user_id', uid).maybeSingle();
+          if (!client?.user_code) await updateChatUserSubscription(customer.email, 'cancelled', null, until, adminDB);
+        }
       }
     } catch (customerError) {
       console.error('❌ Error retrieving customer for subscription info update:', customerError);
     }
   } catch (error) {
     console.error('❌ Error processing subscription deletion:', error);
+    throw error;
   }
 }
 
@@ -575,8 +586,8 @@ async function handlePaymentFailed(invoice, { clientDB, adminDB }) {
       console.log('✅ Failed payment record saved successfully');
     }
 
-    // This event can arrive late, after the payment went through.
-    if (subscription.status === 'active' || subscription.status === 'trialing') return;
+    // This event can arrive late, after the payment went through or the plan ended.
+    if (!['past_due', 'unpaid', 'incomplete'].includes(subscription.status)) return;
     await clientDB.from('stripe_subscriptions').update({ status: 'past_due', updated_at: new Date().toISOString() }).eq('stripe_subscription_id', invoice.subscription);
     if (await hasOtherAccess(userId, subscription.id, clientDB)) return;
     const priceId = subscription.items?.data?.[0]?.price?.id;

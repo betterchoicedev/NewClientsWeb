@@ -76,13 +76,36 @@ function isLiveMembership(subscription, userId) {
   return isMembershipPrice(price?.id, price?.product) || isCompanyOfferSubscription(subscription);
 }
 
+// What Stripe lists for one customer. A saved customer that Stripe no longer knows has nothing.
+async function listFor(customer, list) {
+  try {
+    return (await list(customer)).data || [];
+  } catch (err) {
+    if (err?.code === 'resource_missing') return [];
+    throw err;
+  }
+}
+
+// Whose plan this is when Stripe does not say: our own row knows.
+async function savedForSomeoneElse(subscriptionId, userId) {
+  const { data, error } = await clientDB
+    .from('stripe_subscriptions')
+    .select('user_id')
+    .eq('stripe_subscription_id', subscriptionId)
+    .maybeSingle();
+  if (error) throw error;
+  return Boolean(data?.user_id && data.user_id !== userId);
+}
+
 // The membership this user already pays for, or null. Asks Stripe, not only our table: our row
 // arrives by webhook, so it can be missing right after a payment or stale after a cancellation.
 async function findLiveMembership(userId, customerIds) {
   for (const customerId of customerIds) {
-    const { data } = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 });
-    const live = (data || []).find((sub) => isLiveMembership(sub, userId));
-    if (live) return live;
+    const subs = await listFor(customerId, (customer) => stripe.subscriptions.list({ customer, status: 'all', limit: 20 }));
+    for (const sub of subs) {
+      if (!isLiveMembership(sub, userId)) continue;
+      if (sub.metadata?.user_id || !(await savedForSomeoneElse(sub.id, userId))) return sub;
+    }
   }
   // Our own row says whose plan it is, also when Stripe still has the login they used before.
   const row = await findCurrentSubscription(userId);
@@ -100,10 +123,10 @@ async function findLiveMembership(userId, customerIds) {
 // This user's unpaid checkouts that can still be paid, newest first.
 async function openCheckouts(userId, customerIds) {
   const lists = await Promise.all(
-    customerIds.map((customer) => stripe.checkout.sessions.list({ customer, limit: 50 })),
+    customerIds.map((id) => listFor(id, (customer) => stripe.checkout.sessions.list({ customer, limit: 50 }))),
   );
   return lists
-    .flatMap(({ data }) => data || [])
+    .flat()
     .filter((s) => s.status === 'open' && s.mode === 'subscription' && s.metadata?.user_id === userId)
     .sort((x, y) => (y.created || 0) - (x.created || 0) || (x.id < y.id ? 1 : -1));
 }
@@ -574,10 +597,11 @@ async function createCheckoutSession(req, res) {
         ? (yearly ? companyOffer.offer.yearlyDollars : companyOffer.offer.monthlyDollars)
         : (yearly ? offer?.yearlyCents : offer?.monthlyCents) / 100;
       const { trial_end: trialEnd, trial_period_days: freeDays } = sessionConfig.subscription_data || {};
-      const firstCharge = trialEnd ? trialEnd * 1000 : freeDays ? Date.now() + freeDays * 86_400_000 : null;
-      const sameDate = firstCharge === null
-        ? !shown.firstChargeAt
-        : Math.abs(new Date(shown.firstChargeAt || 0).getTime() - firstCharge) < 86_400_000;
+      // A free month ends on a known day. Other free days start at checkout, so their number counts:
+      // the clock of the person's own device can be wrong.
+      const sameDate = trialEnd
+        ? Math.abs(new Date(shown.firstChargeAt || 0).getTime() - trialEnd * 1000) < 86_400_000
+        : Number(shown.trialDays || 0) === Number(freeDays || 0);
       if (Number(shown.dollars) !== dollars || !sameDate) {
         return res.status(409).json({ error: 'The price or the date changed', code: 'offer_changed' });
       }
@@ -804,6 +828,8 @@ async function processCheckoutSession(req, res) {
 
       res.json({
         success: true,
+        // An old link to a plan that has ended since.
+        ended: typeof subscriptionRef === 'object' && ['canceled', 'incomplete_expired'].includes(subscriptionRef?.status),
         mine: !session.metadata?.user_id || session.metadata.user_id === req.userId,
         message: 'Checkout session processed successfully',
         sessionId: session.id,
@@ -968,12 +994,12 @@ async function createPortalSession(req, res) {
     const userId = req.userId;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-    const customers = await stripe.customers.search({
-      query: `metadata['user_id']:'${userId}'`,
-      limit: 1,
-    });
-    // An account made again with the same email pays through the older Stripe customer.
-    const customerId = customers.data[0]?.id || (await findCurrentSubscription(userId))?.stripe_customer_id;
+    // The customer that holds the plan first: one person can have more than one.
+    let customerId = (await findCurrentSubscription(userId))?.stripe_customer_id;
+    if (!customerId) {
+      const customers = await stripe.customers.search({ query: `metadata['user_id']:'${userId}'`, limit: 1 });
+      customerId = customers.data[0]?.id;
+    }
     if (!customerId) return res.status(404).json({ error: 'No billing account yet' });
 
     const session = await stripe.billingPortal.sessions.create({
