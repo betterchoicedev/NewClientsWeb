@@ -8,6 +8,9 @@ const CookieConsentComponent = () => {
   const { language } = useLanguage();
 
   useEffect(() => {
+    // On a phone the bar would cover the whole unsubscribe page, which needs no such cookies.
+    if (window.location.pathname === '/unsubscribe') return;
+
     // Expose CookieConsent to window for external access
     window.CookieConsent = CookieConsent;
     

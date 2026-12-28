@@ -30,6 +30,7 @@ const pointsRoutes = require('./modules/points/points.routes');
 const challengeRoutes = require('./modules/challenges/challenges.routes');
 const timezoneRoutes = require('./modules/timezone/timezone.routes');
 const phoneClaimRoutes = require('./modules/phone-claim/phone-claim.routes');
+const emailUpdatesRoutes = require('./modules/email-updates/email-updates.routes');
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 const app = express();
@@ -77,6 +78,7 @@ app.use('/api', pointsRoutes);
 app.use('/api', challengeRoutes);
 app.use('/api', timezoneRoutes);
 app.use('/api', phoneClaimRoutes);
+app.use('/api', emailUpdatesRoutes);
 
 // ─── 404 handler ──────────────────────────────────────────────────────────────
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
