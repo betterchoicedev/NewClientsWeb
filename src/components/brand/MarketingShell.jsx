@@ -1,5 +1,6 @@
 import React from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { isFromApp } from '../../lib/fromApp';
 import { Moon, Sun } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -134,8 +135,7 @@ function MarketingFooter() {
  */
 export default function MarketingShell({ children, className = '' }) {
   const { direction } = useLanguage();
-  const [params] = useSearchParams();
-  const fromApp = params.get('from') === 'app';
+  const fromApp = isFromApp();
   return (
     <div dir={direction} className={`min-h-screen flex flex-col bg-bc-canvas text-bc-text font-system text-start ${className}`}>
       {fromApp ? <AppHeader /> : <MarketingHeader />}

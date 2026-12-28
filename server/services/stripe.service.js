@@ -413,6 +413,16 @@ async function handleSubscriptionUpdated(subscription, { clientDB, adminDB }) {
   }
 }
 
+async function hasOtherLiveSubscription(userId, endedSubscriptionId, clientDB) {
+  const { data, error } = await clientDB
+    .from('stripe_subscriptions')
+    .select('stripe_subscription_id')
+    .eq('user_id', userId)
+    .in('status', ['trialing', 'active']);
+  if (error) throw error;
+  return (data || []).some((row) => row.stripe_subscription_id !== endedSubscriptionId);
+}
+
 async function handleSubscriptionDeleted(subscription, { clientDB, adminDB }) {
   console.log('❌ Processing subscription deletion:', subscription.id);
   try {
@@ -442,9 +452,13 @@ async function handleSubscriptionDeleted(subscription, { clientDB, adminDB }) {
         commitmentEndDate.setMonth(commitmentEndDate.getMonth() + commitmentMonths);
       }
 
+      // Another membership is still being paid (a duplicate was removed): access stays.
+      if (uid && (await hasOtherLiveSubscription(uid, subscription.id, clientDB))) return;
+
       const customer = await stripe.customers.retrieve(subscription.customer);
-      if (customer.email) {
-        await updateSubscriptionInfo(customer.email, 'cancelled', null, commitmentEndDate ? commitmentEndDate.toISOString() : null, { clientDB, adminDB });
+      if (customer.email || uid) {
+        // By user, not only by email: the email can differ between Stripe and the account.
+        await updateSubscriptionInfo(customer.email, 'cancelled', null, commitmentEndDate ? commitmentEndDate.toISOString() : null, { clientDB, adminDB, userId: uid });
       }
     } catch (customerError) {
       console.error('❌ Error retrieving customer for subscription info update:', customerError);

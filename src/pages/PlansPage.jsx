@@ -8,10 +8,13 @@ import { rememberAfterLogin } from '../lib/afterLogin';
 import AccountShell from '../components/brand/AccountShell';
 import { card, field, fieldLabel, focusClass, primaryButton, secondaryButton } from '../components/brand/ui';
 import { applyCode } from '../features/plans/applyCode';
-import { chargeLine, money, planView } from '../features/plans/planState';
+import { chargeLine, firstChargeDate, money, planView } from '../features/plans/planState';
+import { savedChoice, saveChoice } from '../features/plans/savedChoice';
 
 const CONFIRM_TRIES = 10;
 const CONFIRM_WAIT_MS = 2000;
+const OPEN_TIMEOUT_MS = 20000;
+const HELP_EMAIL = 'info@betterchoice.live';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const copy = {
@@ -20,8 +23,9 @@ const copy = {
     payingFor: 'This plan is for',
     yearly: 'Yearly',
     monthly: 'Monthly',
-    perYear: (m) => `${m}/year`,
-    perMonth: (m) => `${m}/month`,
+    // \u200B: at large text sizes the line may break before the slash.
+    perYear: (m) => `${m}\u200B/year`,
+    perMonth: (m) => `${m}\u200B/month`,
     worksOut: (m) => `Works out to ${m} a month`,
     save: (m) => `Save ${m}`,
     pay: 'Continue to payment',
@@ -32,13 +36,17 @@ const copy = {
     checking: 'Checking…',
     codeInvalid: 'That code is not valid.',
     codeNetwork: 'We could not check the code. Try again.',
-    codeDiscount: (code, off) => `${code}: ${off}% off. The discount shows at checkout.`,
+    codeStillOn: (code) => `${code} is still on.`,
+    discountNote: (code, off) => `${code}: ${off}% off. The discount comes off this price on the payment page.`,
+    discountGone: (code) => `${code} no longer works, so it was removed. This is the price without it.`,
+    offerChanged: 'The price or the date changed. Check it below, then continue.',
     codeCoach: (name) => (name ? `Code applied. This is ${name}'s plan.` : 'Code applied. Your plan is updated.'),
     checkoutFailed: 'Could not open the payment page. Try again.',
     loadFailed: 'Could not load your plan.',
     retry: 'Try again',
     confirming: 'Confirming your payment…',
-    notConfirmed: 'The payment confirmation has not arrived yet. Do not pay again. Check again in a minute.',
+    notConfirmedTitle: 'Payment not confirmed yet',
+    notConfirmed: 'Do not pay again. Check again in a minute. Still waiting? Write to us:',
     checkAgain: 'Check again',
     doneTitle: 'You are all set',
     doneBody: 'Open the app and keep going.',
@@ -74,13 +82,17 @@ const copy = {
     checking: 'בודקים…',
     codeInvalid: 'הקוד לא תקין.',
     codeNetwork: 'לא הצלחנו לבדוק את הקוד. נסו שוב.',
-    codeDiscount: (code, off) => `${code}: ${off}% הנחה. ההנחה תופיע בתשלום.`,
+    codeStillOn: (code) => `הקוד ${code} עדיין פעיל.`,
+    discountNote: (code, off) => `${code}: ${off}% הנחה. ההנחה תרד מהמחיר הזה בעמוד התשלום.`,
+    discountGone: (code) => `הקוד ${code} כבר לא פעיל, אז הסרנו אותו. זה המחיר בלעדיו.`,
+    offerChanged: 'המחיר או התאריך השתנו. בדקו אותם למטה והמשיכו.',
     codeCoach: (name) => (name ? `הקוד הופעל. זו התוכנית של ${name}.` : 'הקוד הופעל. התוכנית עודכנה.'),
     checkoutFailed: 'לא הצלחנו לפתוח את התשלום. נסו שוב.',
     loadFailed: 'לא הצלחנו לטעון את המסלול שלכם.',
     retry: 'לנסות שוב',
     confirming: 'מאשרים את התשלום…',
-    notConfirmed: 'האישור על התשלום עדיין לא הגיע. אל תשלמו שוב. בדקו שוב בעוד דקה.',
+    notConfirmedTitle: 'התשלום עדיין לא אושר',
+    notConfirmed: 'אל תשלמו שוב. בדקו שוב בעוד דקה. עדיין מחכים? כתבו לנו:',
     checkAgain: 'לבדוק שוב',
     doneTitle: 'הכול מוכן',
     doneBody: 'פתחו את האפליקציה והמשיכו משם.',
@@ -142,7 +154,8 @@ function PlanOption({ id, selected, onSelect, title, price, note, badge }) {
 
 /** Plans and payment on the website, for someone signed in to the account they use in the app. */
 export default function PlansPage() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const userId = user?.id;
   const { language } = useLanguage();
   const hebrew = language === 'hebrew';
   const c = copy[language] || copy.english;
@@ -152,15 +165,16 @@ export default function PlansPage() {
   const [view, setView] = useState(sessionId ? 'confirming' : 'loading');
   const [prices, setPrices] = useState(null);
   const [companyId, setCompanyId] = useState(null);
-  const [plan, setPlan] = useState('yearly');
+  const [plan, setPlan] = useState(() => savedChoice(userId)?.plan || 'yearly');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [codeOpen, setCodeOpen] = useState(false);
   const [code, setCode] = useState('');
   const [codeBusy, setCodeBusy] = useState(false);
   const [codeMessage, setCodeMessage] = useState(null);
-  const [discount, setDiscount] = useState(null);
+  const [discount, setDiscount] = useState(() => savedChoice(userId)?.discount || null);
   const alive = useRef(true);
+  const paying = useRef(false);
 
   useEffect(() => {
     alive.current = true;
@@ -170,10 +184,17 @@ export default function PlansPage() {
     };
   }, []);
 
+  useEffect(() => {
+    const over = view === 'done' || view === 'member' || view === 'free';
+    saveChoice(userId, over ? null : { plan, discount });
+  }, [userId, view, plan, discount]);
+
   // Back from the payment page with the browser's Back button: the button must work again.
   useEffect(() => {
     const onShow = (event) => {
-      if (event.persisted) setBusy(false);
+      if (!event.persisted) return;
+      paying.current = false;
+      setBusy(false);
     };
     window.addEventListener('pageshow', onShow);
     return () => window.removeEventListener('pageshow', onShow);
@@ -196,11 +217,15 @@ export default function PlansPage() {
         setCompanyId(status?.companyId || null);
       }
       if (alive.current) setView(next);
+      return next;
     } catch (err) {
       console.error('Error loading plans:', err);
       if (alive.current) setView('error');
+      // The sign-in ran out: this sends them to sign in and back here.
+      if (err.status === 401) refreshUser();
+      return 'error';
     }
-  }, []);
+  }, [refreshUser]);
 
   // Paid only when the server knows about the subscription. Someone still in their free month
   // already has access, so access alone proves nothing.
@@ -240,25 +265,98 @@ export default function PlansPage() {
     else load();
   }, [sessionId, confirm, load]);
 
+  /** Tries the typed code and shows what it did. Returns its kind. */
+  const tryCode = async () => {
+    setCodeBusy(true);
+    setCodeMessage(null);
+    const result = await applyCode(code, companyId);
+    if (!alive.current) return result;
+    setCodeBusy(false);
+    // Keep what they typed in the meantime.
+    const clearTyped = () => setCode((now) => (now === code ? '' : now));
+    if (result.kind === 'unlocked') {
+      setView('done');
+    } else if (result.kind === 'discount') {
+      setDiscount({ code: result.code, percentOff: result.percentOff });
+      clearTyped();
+    } else if (result.kind === 'coach') {
+      clearTyped();
+      setCodeMessage({ ok: true, text: c.codeCoach(result.coachName) });
+      load();
+    } else {
+      const problemText = result.kind === 'network' ? c.codeNetwork : c.codeInvalid;
+      setCodeOpen(true);
+      setCodeMessage({ ok: false, text: discount ? `${problemText} ${c.codeStillOn(discount.code)}` : problemText });
+    }
+    return result;
+  };
+
+  const submitCode = (event) => {
+    event.preventDefault();
+    if (!codeBusy && !busy && code.trim()) tryCode();
+  };
+
+  const openPayment = async (promo) => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), OPEN_TIMEOUT_MS);
+    try {
+      return await apiFetch('/api/stripe/create-checkout-session', {
+        method: 'POST',
+        signal: abort.signal,
+        body: JSON.stringify({
+          plan,
+          returnTo: 'plans',
+          promoCode: promo?.code,
+          // What this page says, so the server can stop if it is no longer true.
+          shown: {
+            dollars: plan === 'yearly' ? prices.yearlyDollars : prices.monthlyDollars,
+            chargedToday: !firstChargeDate(prices),
+          },
+        }),
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   const pay = async () => {
-    if (busy) return;
+    if (paying.current || codeBusy) return;
+    paying.current = true;
     setBusy(true);
     setError('');
+    let leaving = false;
     try {
-      const session = await apiFetch('/api/stripe/create-checkout-session', {
-        method: 'POST',
-        body: JSON.stringify({ plan, returnTo: 'plans', promoCode: discount || undefined }),
-      });
+      let promo = discount;
+      // A code typed but not applied: they expect it to count.
+      if (code.trim()) {
+        const result = await tryCode();
+        if (result.kind !== 'discount') return;
+        promo = result;
+      }
+      const session = await openPayment(promo);
       if (!session?.url) throw new Error('No checkout URL');
+      leaving = true;
       window.location.assign(session.url);
     } catch (err) {
-      setBusy(false);
-      if (err.data?.code === 'already_subscribed') {
-        load();
-        return;
+      const reason = err.data?.code;
+      if (reason === 'already_subscribed') {
+        // The server is sure, even if its own records have not caught up yet.
+        if ((await load()) === 'plans') setView('member');
+      } else if (reason === 'offer_changed') {
+        if ((await load()) === 'plans') setError(c.offerChanged);
+      } else if (reason === 'discount_unavailable') {
+        setError(c.discountGone((discount || {}).code || code.trim().toUpperCase()));
+        setDiscount(null);
+      } else {
+        console.error('Error opening checkout:', err);
+        setError(c.checkoutFailed);
+        if (err.status === 401) refreshUser();
       }
-      console.error('Error opening checkout:', err);
-      setError(c.checkoutFailed);
+    } finally {
+      if (!leaving) {
+        paying.current = false;
+        setBusy(false);
+      }
     }
   };
 
@@ -274,29 +372,6 @@ export default function PlansPage() {
       console.error('Error opening billing portal:', err);
       setBusy(false);
       setError(c.cardFailed);
-    }
-  };
-
-  const submitCode = async (event) => {
-    event.preventDefault();
-    if (codeBusy || !code.trim()) return;
-    setCodeBusy(true);
-    setCodeMessage(null);
-    const result = await applyCode(code, companyId);
-    if (!alive.current) return;
-    setCodeBusy(false);
-    if (result.kind === 'unlocked') {
-      setView('done');
-    } else if (result.kind === 'discount') {
-      setDiscount(result.code);
-      setCode('');
-      setCodeMessage({ ok: true, text: c.codeDiscount(result.code, result.percentOff) });
-    } else if (result.kind === 'coach') {
-      setCode('');
-      setCodeMessage({ ok: true, text: c.codeCoach(result.coachName) });
-      load();
-    } else {
-      setCodeMessage({ ok: false, text: result.kind === 'network' ? c.codeNetwork : c.codeInvalid });
     }
   };
 
@@ -322,8 +397,12 @@ export default function PlansPage() {
     );
   } else if (view === 'unconfirmed') {
     body = (
-      <Notice title={c.confirming} body={c.notConfirmed}>
+      <Notice
+        title={c.notConfirmedTitle}
+        body={<>{c.notConfirmed} <a href={`mailto:${HELP_EMAIL}`} dir="ltr" className={`underline underline-offset-4 rounded ${focusClass}`}>{HELP_EMAIL}</a></>}
+      >
         <button type="button" onClick={() => confirm(sessionId)} className={primaryButton}>{c.checkAgain}</button>
+        {account}
       </Notice>
     );
   } else if (view === 'done') {
@@ -381,6 +460,11 @@ export default function PlansPage() {
           <p data-testid="charge-line" className="mt-3 text-[15px] leading-snug font-semibold text-bc-muted">
             {chargeLine({ prices, plan, hebrew })}
           </p>
+          {discount ? (
+            <p role="status" data-testid="discount-note" className="mt-2 text-[15px] leading-snug font-bold text-bc-text">
+              {c.discountNote(discount.code, discount.percentOff)}
+            </p>
+          ) : null}
         </div>
 
         <div className="mt-6 border-t border-bc-border pt-2">
@@ -407,7 +491,7 @@ export default function PlansPage() {
                   value={code}
                   onChange={(event) => setCode(event.target.value)}
                 />
-                <button type="submit" disabled={codeBusy || !code.trim()} className={secondaryButton}>
+                <button type="submit" disabled={busy || codeBusy || !code.trim()} className={secondaryButton}>
                   {codeBusy ? c.checking : c.apply}
                 </button>
               </div>

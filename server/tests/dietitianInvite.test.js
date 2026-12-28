@@ -310,7 +310,7 @@ test('resolveUserCompany applies the dietitian preset and questions; checkout ch
   // Checkout with that company: the preset price, no trial ("none" preset).
   const created = [];
   stubModule('config/stripe.js', {
-    checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; } } },
+    checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; }, list: async () => ({ data: [] }) } },
     customers: { list: async () => ({ data: [] }), create: async () => ({ id: 'cus_1' }), update: async () => ({}) },
     promotionCodes: { list: async () => ({ data: [] }) },
     subscriptions: { list: async () => ({ data: [] }) },

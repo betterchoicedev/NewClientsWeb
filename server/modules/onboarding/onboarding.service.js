@@ -1522,6 +1522,16 @@ async function grantFreeMonth(userId, { clientDB, adminDB }) {
     throw err;
   }
 
+  // Paid on the website while this screen was still open: the free month must not replace the plan.
+  const { data: paid, error: paidErr } = await clientDB
+    .from('stripe_subscriptions')
+    .select('stripe_subscription_id')
+    .eq('user_id', userId)
+    .in('status', ['trialing', 'active'])
+    .limit(1);
+  if (paidErr) throw paidErr;
+  if (paid?.length) return getStatus(userId, { clientDB, adminDB });
+
   const now = new Date();
   // Claim the free month atomically so two quick taps cannot start it twice.
   const { data: claimed, error: claimErr } = await clientDB

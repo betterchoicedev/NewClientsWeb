@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { isFromApp } from '../lib/fromApp';
 import * as CookieConsent from 'vanilla-cookieconsent';
 import 'vanilla-cookieconsent/dist/cookieconsent.css';
 
@@ -14,7 +15,7 @@ const CookieConsentComponent = () => {
     const cookieLanguage = language === 'hebrew' ? 'he' : 'en';
     
     // Opened from the app (see MarketingShell): its links must not bring the site menu back.
-    const fromApp = new URLSearchParams(window.location.search).get('from') === 'app' ? '?from=app' : '';
+    const fromApp = isFromApp() ? '?from=app' : '';
 
     // Initialize CookieConsent
     CookieConsent.run({

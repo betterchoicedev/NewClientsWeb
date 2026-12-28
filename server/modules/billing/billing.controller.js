@@ -8,7 +8,7 @@ const {
   MEMBERSHIP_PORTAL_CONFIGURATION_ID,
   BOI_EXCHANGE_RATES_URL,
 } = require('../../utils/constants');
-const { handleCheckoutCompleted, handleSubscriptionCreated } = require('../../services/stripe.service');
+const { handleCheckoutCompleted, handleSubscriptionCreated, handleSubscriptionUpdated } = require('../../services/stripe.service');
 const { getMembershipOffer, toPublicOffer } = require('../../services/membership-pricing');
 const {
   COMPANY_OFFER_SUBSCRIPTION_TYPE,
@@ -93,16 +93,26 @@ async function findLiveMembership(userId, customerId) {
   }
 }
 
-// Closes this user's older unpaid checkouts, so two open payment pages cannot both be paid.
-async function expireOpenCheckouts(userId, customerId) {
-  if (!customerId) return;
-  try {
-    const { data } = await stripe.checkout.sessions.list({ customer: customerId, status: 'open', limit: 20 });
-    const own = (data || []).filter((s) => s.mode === 'subscription' && s.metadata?.user_id === userId);
-    await Promise.all(own.map((s) => stripe.checkout.sessions.expire(s.id)));
-  } catch (err) {
-    console.warn('Could not close older checkouts', err.message);
-  }
+// This user's unpaid checkouts that can still be paid, newest first.
+async function openCheckouts(userId, customerId) {
+  if (!customerId) return [];
+  const { data } = await stripe.checkout.sessions.list({ customer: customerId, status: 'open', limit: 20 });
+  return (data || [])
+    .filter((s) => s.mode === 'subscription' && s.metadata?.user_id === userId)
+    .sort((x, y) => (y.created || 0) - (x.created || 0) || (x.id < y.id ? 1 : -1));
+}
+
+const closeCheckouts = (sessions) => Promise.all(sessions.map((s) => stripe.checkout.sessions.expire(s.id)));
+
+// Writes a membership and the access it gives, from what Stripe says now. "Created" saves a new row
+// (and does nothing for a known one); "updated" then corrects an old row or access that was missed.
+async function saveMembership(subscription, userId) {
+  const own = subscription.metadata?.user_id
+    ? subscription
+    : { ...subscription, metadata: { ...subscription.metadata, user_id: userId } };
+  const { sendWhatsAppWelcomeByUserId } = require('../../services/whatsapp.service');
+  await handleSubscriptionCreated(own, { clientDB, adminDB, sendWhatsAppWelcomeByUserId });
+  await handleSubscriptionUpdated(own, { clientDB, adminDB });
 }
 
 // Days until a free-month user's first charge if they pay now (0 = charged at once).
@@ -396,6 +406,10 @@ async function createCheckoutSession(req, res) {
       } catch (promoLookupError) {
         console.warn('⚠️ Failed to lookup/apply Stripe promo code:', promoLookupError?.message);
       }
+      // The plans page promised this discount: never go on to the full price without a word.
+      if (returnToPlans && !sessionConfig.discounts) {
+        return res.status(400).json({ error: 'The discount is not available', code: 'discount_unavailable' });
+      }
     }
 
     try {
@@ -409,24 +423,42 @@ async function createCheckoutSession(req, res) {
           await stripe.customers.update(existingCustomer.id, { metadata: { ...existingCustomer.metadata, user_id: userId } });
         }
       } else if (customerEmail) {
-        const customer = await stripe.customers.create({ email: customerEmail, metadata: { user_id: userId } });
+        // The key gives two requests at the same moment one customer, so each sees the other's checkout.
+        const customer = await stripe.customers.create(
+          { email: customerEmail, metadata: { user_id: userId } },
+          { idempotencyKey: `customer-${userId}-${customerEmail}` },
+        );
         sessionConfig.customer = customer.id;
       }
     } catch (customerError) {
+      // Without the customer we cannot see a plan they already have: sell nothing.
+      if (membershipPlan) throw customerError;
       console.error('Error handling customer:', customerError);
       if (customerEmail) sessionConfig.customer_email = customerEmail;
     }
 
     // Never sell a second membership to someone who already has one.
     if (membershipPlan) {
-      const live = await findLiveMembership(userId, sessionConfig.customer);
+      let live = await findLiveMembership(userId, sessionConfig.customer);
+      if (!live) {
+        // Close older unpaid checkouts, so two open payment pages cannot both be paid. One may be
+        // getting paid right now, so look again after closing them.
+        const older = await openCheckouts(userId, sessionConfig.customer);
+        if (older.length) {
+          const closeError = await closeCheckouts(older).then(() => null, (err) => err);
+          live = await findLiveMembership(userId, sessionConfig.customer);
+          if (!live && closeError) throw closeError;
+        }
+      }
       if (live) {
-        // Paid, but our own record never arrived: save it now, so the account opens.
-        const { sendWhatsAppWelcomeByUserId } = require('../../services/whatsapp.service');
-        await handleSubscriptionCreated(live, { clientDB, adminDB, sendWhatsAppWelcomeByUserId });
+        // Paid, but our own record is missing or old: save it now, so the account opens.
+        try {
+          await saveMembership(live, userId);
+        } catch (saveError) {
+          console.error('Could not save the live membership:', saveError);
+        }
         return res.status(409).json({ error: 'You already have a subscription', code: 'already_subscribed' });
       }
-      await expireOpenCheckouts(userId, sessionConfig.customer);
     }
 
     const boundMeta = { user_id: userId, price_id: priceId, created_at: new Date().toISOString(), ...safeMeta, ...(offerMeta || {}) };
@@ -477,7 +509,31 @@ async function createCheckoutSession(req, res) {
       sessionConfig.payment_intent_data = { metadata: boundMeta };
     }
 
-    const session = await stripe.checkout.sessions.create(sessionConfig);
+    // The page says what it showed. If the price or the free days changed since, or could not be
+    // read just now, show the new deal before anyone pays.
+    const shown = membershipPlan ? req.body?.shown : null;
+    if (shown) {
+      const yearly = membershipPlan === 'yearly';
+      const dollars = offerMeta
+        ? (yearly ? companyOffer.offer.yearlyDollars : companyOffer.offer.monthlyDollars)
+        : (yearly ? offer?.yearlyCents : offer?.monthlyCents) / 100;
+      const chargedToday = !sessionConfig.subscription_data?.trial_end && !sessionConfig.subscription_data?.trial_period_days;
+      if (Number(shown.dollars) !== dollars || shown.chargedToday !== chargedToday) {
+        return res.status(409).json({ error: 'The price or the date changed', code: 'offer_changed' });
+      }
+    }
+
+    let session = await stripe.checkout.sessions.create(sessionConfig);
+    if (membershipPlan) {
+      // Two taps or two tabs at the same moment: only the newest payment page stays open.
+      try {
+        const [newest, ...rest] = await openCheckouts(userId, sessionConfig.customer);
+        if (newest?.url) session = newest;
+        await closeCheckouts(rest);
+      } catch (closeError) {
+        console.warn('Could not close a checkout opened at the same moment', closeError.message);
+      }
+    }
     res.json({ sessionId: session.id, url: session.url });
   } catch (error) {
     console.error('Error creating checkout session:', error);
@@ -671,7 +727,12 @@ async function processCheckoutSession(req, res) {
       if (subscriptionId) {
         const subscription = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['items.data.price'] });
         const { sendWhatsAppWelcomeByUserId } = require('../../services/whatsapp.service');
-        await handleSubscriptionCreated(subscription, { clientDB, adminDB, sendWhatsAppWelcomeByUserId });
+        // The owner is whoever the checkout was opened for, never the person asking.
+        if (subscription.metadata?.user_id && LIVE_SUBSCRIPTION_STATUSES.has(subscription.status)) {
+          await saveMembership(subscription, subscription.metadata.user_id);
+        } else {
+          await handleSubscriptionCreated(subscription, { clientDB, adminDB, sendWhatsAppWelcomeByUserId });
+        }
       }
 
       res.json({

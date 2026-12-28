@@ -15,15 +15,21 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Signed in here, but the server could not be asked who this is.
+  const [unreachable, setUnreachable] = useState(false);
 
   const refreshUser = useCallback(async () => {
     const session = getStoredSession();
     if (!session?.access_token) {
       setUser(null);
+      setUnreachable(false);
       return;
     }
-    const { user: currentUser } = await getCurrentUser();
-    setUser(currentUser ?? null);
+    const { user: currentUser, error } = await getCurrentUser();
+    const noAnswer = Boolean(error) && Boolean(getStoredSession()?.access_token);
+    setUnreachable(noAnswer);
+    // No answer is not "signed out": keep whoever was here.
+    if (!noAnswer) setUser(currentUser ?? null);
   }, []);
 
   useEffect(() => {
@@ -56,6 +62,7 @@ export const AuthProvider = ({ children }) => {
     user,
     loading,
     isAuthenticated: !!user,
+    unreachable: unreachable && !user,
     signOut,
     refreshUser,
     userDisplayName: user?.user_metadata?.first_name

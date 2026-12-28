@@ -3,10 +3,13 @@
 const KEY = 'bc_after_login';
 const HOME = '/account';
 const PAGES = new Set(['/account', '/plans']);
+// Back from paying, signed out on the way: the payment still has to be confirmed.
+const PAID = /^\/plans\?session_id=cs_[A-Za-z0-9_]{1,200}$/;
+const known = (path) => PAGES.has(path) || PAID.test(path || '');
 
 export function rememberAfterLogin(path) {
   try {
-    if (PAGES.has(path) && path !== HOME) sessionStorage.setItem(KEY, path);
+    if (known(path) && path !== HOME) sessionStorage.setItem(KEY, path);
     else sessionStorage.removeItem(KEY);
   } catch {
     // Storage is blocked: they land on the account page, which links to the plans.
@@ -16,7 +19,7 @@ export function rememberAfterLogin(path) {
 export function afterLoginPath() {
   try {
     const path = sessionStorage.getItem(KEY);
-    return PAGES.has(path) ? path : HOME;
+    return known(path) ? path : HOME;
   } catch {
     return HOME;
   }

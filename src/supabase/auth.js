@@ -115,7 +115,8 @@ export const getCurrentUser = async () => {
     const result = await apiFetch('/api/auth/me');
     return { user: result.user, error: null };
   } catch (error) {
-    clearStoredSession();
+    // Only a refused sign-in ends the session. A lost connection does not.
+    if (error?.status === 401 || error?.status === 403) clearStoredSession();
     return { user: null, error };
   }
 };

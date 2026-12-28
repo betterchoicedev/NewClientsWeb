@@ -1,5 +1,6 @@
 import { chargeLine, firstChargeDate, planView } from './planState';
 import { afterLoginPath, rememberAfterLogin } from '../../lib/afterLogin';
+import { savedChoice, saveChoice } from './savedChoice';
 
 const month = { expired: false };
 
@@ -45,4 +46,23 @@ test('signing in returns to the plans, and never to an address from outside', ()
   rememberAfterLogin('/plans');
   rememberAfterLogin(undefined);
   expect(afterLoginPath()).toBe('/account');
+});
+
+test('signing in on the way back from paying keeps the payment to confirm, and nothing else', () => {
+  rememberAfterLogin('/plans?session_id=cs_live_a1B2');
+  expect(afterLoginPath()).toBe('/plans?session_id=cs_live_a1B2');
+  for (const bad of ['/plans?session_id=x', '/plans?session_id=cs_1&next=//evil', '//evil/plans?session_id=cs_1', '/plans?checkout=cancel']) {
+    rememberAfterLogin(bad);
+    expect(afterLoginPath()).toBe('/account');
+  }
+});
+
+test('the picked plan and discount come back for the same person only', () => {
+  const discount = { code: 'SAVE20', percentOff: 20 };
+  saveChoice('u1', { plan: 'monthly', discount });
+  expect(savedChoice('u1')).toEqual({ plan: 'monthly', discount });
+  expect(savedChoice('u2')).toBe(null);
+  expect(savedChoice(undefined)).toBe(null);
+  saveChoice('u1', null);
+  expect(savedChoice('u1')).toBe(null);
 });

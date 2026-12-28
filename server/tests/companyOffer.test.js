@@ -124,7 +124,7 @@ function stubModule(relPath, exportsValue) {
 function loadControllerWith({ company }) {
   const created = [];
   const stripeStub = {
-    checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; } } },
+    checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; }, list: async () => ({ data: [] }) } },
     customers: {
       list: async () => ({ data: [] }),
       create: async () => ({ id: 'cus_1' }),
