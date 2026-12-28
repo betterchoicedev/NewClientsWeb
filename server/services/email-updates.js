@@ -6,6 +6,7 @@ const TABLE = 'email_subscriptions';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const MAX_TEXT = 300;
+const MAX_WAIT_MS = 90 * 86_400_000;
 
 function httpError(status, message, code) {
   return Object.assign(new Error(message), { status, code });
@@ -15,6 +16,15 @@ async function getEmailUpdates(userId, { clientDB }) {
   const { data, error } = await clientDB.from(TABLE).select('subscribed').eq('user_id', userId).maybeSingle();
   if (error) throw httpError(500, 'Could not read the email choice', 'db_error');
   return { subscribed: data?.subscribed === true };
+}
+
+/**
+ * When they ticked the box. A yes can wait on the phone until there is a connection; the app says for
+ * how long, not at what time, because a phone's clock can be wrong.
+ */
+function tickedAt(agoMs, now) {
+  const ago = Number.isFinite(agoMs) ? Math.min(Math.max(agoMs, 0), MAX_WAIT_MS) : 0;
+  return new Date(now.getTime() - ago);
 }
 
 async function setEmailUpdates(userId, body, { clientDB, now = new Date() }) {
@@ -34,6 +44,16 @@ async function setEmailUpdates(userId, body, { clientDB, now = new Date() }) {
   // The exact words this person saw, sent by the app version that showed them.
   const text = typeof body.text === 'string' ? body.text.trim() : '';
   if (!text || text.length > MAX_TEXT) throw httpError(400, 'The words they agreed to are missing', 'bad_text');
+  const consentedAt = tickedAt(body.agoMs, now);
+  const { data: row, error: readError } = await clientDB
+    .from(TABLE)
+    .select('subscribed, consented_at, unsubscribed_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (readError) throw httpError(500, 'Could not read the email choice', 'db_error');
+  // A yes that arrives late never undoes a later no, and never replaces a newer yes.
+  const newest = row && (row.subscribed ? row.consented_at : row.unsubscribed_at);
+  if (newest && new Date(newest) >= consentedAt) return { subscribed: row.subscribed === true };
   const language = body.language === 'he' ? 'he' : 'en';
   const { error } = await clientDB.from(TABLE).upsert(
     {
@@ -42,7 +62,7 @@ async function setEmailUpdates(userId, body, { clientDB, now = new Date() }) {
       language,
       source: body.source === 'signup' ? 'signup' : 'settings',
       consent_text: text,
-      consented_at: now.toISOString(),
+      consented_at: consentedAt.toISOString(),
       unsubscribed_at: null,
     },
     { onConflict: 'user_id' },

@@ -122,3 +122,30 @@ test('a database error is never reported as done', async () => {
   await assert.rejects(setEmailUpdates('u1', yes(), db), { status: 500 });
   await assert.rejects(getEmailUpdates('u1', db), { status: 500 });
 });
+
+test('a yes that waited on the phone keeps the time of the tick, and never undoes a later no', async () => {
+  const db = fakeDB();
+  const at = (hours) => new Date(NOW.getTime() + hours * 3600_000);
+  await setEmailUpdates('u1', yes({ agoMs: 2 * 3600_000 }), { ...db, now: NOW });
+  assert.equal(db.rows[0].consented_at, at(-2).toISOString());
+
+  // The reply was lost, they unsubscribed from the email, and the phone sends the same yes again.
+  await unsubscribe(TOKEN, { ...db, now: at(1) });
+  assert.deepEqual(await setEmailUpdates('u1', yes({ agoMs: 5 * 3600_000 }), { ...db, now: at(3) }), { subscribed: false });
+  assert.equal(db.rows[0].subscribed, false);
+  assert.equal(db.rows[0].unsubscribed_at, at(1).toISOString());
+
+  // A new tick after that is a new yes. An older one does not replace it.
+  assert.deepEqual(await setEmailUpdates('u1', yes({ agoMs: 0 }), { ...db, now: at(4) }), { subscribed: true });
+  await setEmailUpdates('u1', yes({ agoMs: 6 * 3600_000, text: 'older words' }), { ...db, now: at(4) });
+  assert.equal(db.rows[0].consent_text, TEXT);
+  assert.equal(db.rows[0].consented_at, at(4).toISOString());
+});
+
+test('a strange waiting time never gives a date in the future or years back', async () => {
+  for (const [agoMs, days] of [[-5, 0], ['x', 0], [undefined, 0], [Infinity, 0], [1e15, 90]]) {
+    const db = fakeDB();
+    await setEmailUpdates('u1', yes({ agoMs }), { ...db, now: NOW });
+    assert.equal(db.rows[0].consented_at, new Date(NOW.getTime() - days * 86_400_000).toISOString(), String(agoMs));
+  }
+});

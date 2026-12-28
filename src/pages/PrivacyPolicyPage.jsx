@@ -153,7 +153,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "**מיילים עם טיפים ומבצעים.** נשלח אותם רק אם סימנתם שאתם רוצים. אנחנו שומרים שהסכמתם ומתי. חברת הדיוור ששולחת אותם בשבילנו מקבלת רק דוא\"ל, שם פרטי, שפה והשלב שלכם (למשל: נרשמתם, או שהחודש החינמי עומד להיגמר). היא לא מקבלת מה אכלתם, משקל או מידע בריאותי. אפשר להפסיק בכל רגע בקישור שבתחתית כל מייל, או באפליקציה: הגדרות ← תזכורות."
+            "text": "**מיילים עם טיפים ומבצעים.** נשלח אותם רק אם סימנתם שאתם רוצים. אנחנו שומרים שהסכמתם ומתי. חברת הדיוור ששולחת אותם בשבילנו מקבלת רק דוא\"ל, שם פרטי, שפה והשלב שלכם (למשל: נרשמתם, או שאתם בחודש החינמי). היא לא מקבלת מה אכלתם, משקל או מידע בריאותי. אפשר להפסיק בכל רגע בקישור שבתחתית כל מייל, או באפליקציה: הגדרות ← תזכורות."
           },
           {
             "type": "h",
@@ -643,7 +643,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "ביטול הסכמות במכשיר: הסכמות ל-AI בהגדרות האפליקציה, תחת \"איפוס הרשאות AI\". גישה לנתוני בריאות, מצלמה, מיקרופון והתראות בהגדרות הטלפון."
+            "text": "ביטול הסכמות במכשיר: הסכמות ל-AI בהגדרות האפליקציה, תחת \"איפוס הרשאות AI\". גישה לנתוני בריאות, מצלמה, מיקרופון והתראות בהגדרות הטלפון. מיילים עם טיפים ומבצעים בהגדרות האפליקציה, תחת תזכורות, או בקישור שבסוף כל מייל."
           },
           {
             "type": "p",
@@ -672,6 +672,10 @@ const content = {
               },
               {
                 "text": "**הסכמה מפורשת** (סעיף 9(2)(a)): מידע בריאותי ורגיש, צ'אט ה-AI, ניתוח תמונות, ושליחת נתוני Apple Health לשרת.",
+                "children": []
+              },
+              {
+                "text": "הסכמה: מיילים עם טיפים ומבצעים.",
                 "children": []
               },
               {
@@ -931,7 +935,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "**Emails with tips and offers.** We send them only if you ticked that you want them. We keep the fact that you agreed, and when. The company that sends them for us gets only your email, first name, language and stage (for example: you signed up, or your free month is about to end). It does not get what you ate, your weight or any health data. You can stop at any time with the link at the bottom of every email, or in the app: Settings → Reminders."
+            "text": "**Emails with tips and offers.** We send them only if you ticked that you want them. We keep the fact that you agreed, and when. The company that sends them for us gets only your email, first name, language and stage (for example: you signed up, or you are in your free month). It does not get what you ate, your weight or any health data. You can stop at any time with the link at the bottom of every email, or in the app: Settings → Reminders."
           },
           {
             "type": "h",
@@ -1421,7 +1425,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "Withdrawing consents on your device: AI consents in the app's Settings, under \"Reset AI permissions.\" Access to health data, the camera, the microphone, and notifications in your phone's settings."
+            "text": "Withdrawing consents on your device: AI consents in the app's Settings, under \"Reset AI permissions.\" Access to health data, the camera, the microphone, and notifications in your phone's settings. Emails with tips and offers in the app's Settings, under Reminders, or with the link at the bottom of every email."
           },
           {
             "type": "p",
@@ -1450,6 +1454,10 @@ const content = {
               },
               {
                 "text": "**Explicit consent** (Article 9(2)(a)): health and sensitive information, the AI chat, photo analysis, and sending Apple Health data to our server.",
+                "children": []
+              },
+              {
+                "text": "Consent: emails with tips and offers.",
                 "children": []
               },
               {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AuthShell } from '../components/brand/AuthShell';
 import { primaryButton } from '../components/brand/ui';
@@ -31,11 +31,16 @@ const copy = {
  * by themselves and would take people off the list.
  */
 export default function UnsubscribePage() {
-  const { language: siteLanguage } = useLanguage();
+  const { language, setLanguage, setDirection } = useLanguage();
   const [params] = useSearchParams();
   const token = params.get('t') || '';
-  // The email's own language; the site's when the link does not say.
-  const language = { he: 'hebrew', en: 'english' }[params.get('lang')] || siteLanguage;
+  // Open in the email's own language. The language button still works after that.
+  const emailLanguage = { he: 'hebrew', en: 'english' }[params.get('lang')];
+  useEffect(() => {
+    if (!emailLanguage) return;
+    setLanguage(emailLanguage);
+    setDirection(emailLanguage === 'hebrew' ? 'rtl' : 'ltr');
+  }, [emailLanguage, setLanguage, setDirection]);
   const [state, setState] = useState(token ? 'ask' : 'badLink');
   const [busy, setBusy] = useState(false);
 
