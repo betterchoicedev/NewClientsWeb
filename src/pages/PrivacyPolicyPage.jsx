@@ -152,6 +152,10 @@ const content = {
             ]
           },
           {
+            "type": "p",
+            "text": "**מיילים עם טיפים והצעות.** נשלח אותם רק אם סימנתם שאתם רוצים. אנחנו שומרים שהסכמתם ומתי. חברת הדיוור ששולחת אותם בשבילנו מקבלת רק דוא\"ל, שם פרטי, שפה והשלב שלכם (למשל: נרשמתם, או שהחודש החינמי עומד להיגמר). היא לא מקבלת מה אכלתם, משקל או מידע בריאותי. אפשר להפסיק בכל רגע בקישור שבתחתית כל מייל, או באפליקציה: הגדרות ← תזכורות."
+          },
+          {
             "type": "h",
             "text": "5.2 ניתוח תמונת ארוחה בבינה מלאכותית"
           },
@@ -918,6 +922,10 @@ const content = {
                 "children": []
               }
             ]
+          },
+          {
+            "type": "p",
+            "text": "**Emails with tips and offers.** We send them only if you ticked that you want them. We keep the fact that you agreed, and when. The company that sends them for us gets only your email, first name, language and stage (for example: you signed up, or your free month is about to end). It does not get what you ate, your weight or any health data. You can stop at any time with the link at the bottom of every email, or in the app: Settings → Reminders."
           },
           {
             "type": "h",

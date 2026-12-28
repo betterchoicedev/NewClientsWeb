@@ -13,6 +13,7 @@ import AccountPage from './pages/AccountPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import TermsOfServicePage from './pages/TermsOfServicePage';
 import AccessibilityStatementPage from './pages/AccessibilityStatementPage';
+import UnsubscribePage from './pages/UnsubscribePage';
 import DeleteAccountPage from './pages/DeleteAccountPage';
 import NotFoundPage from './pages/NotFoundPage';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
@@ -60,6 +61,7 @@ function App() {
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/auth/callback" element={<AuthCallbackPage />} />
                 <Route path="/delete-account" element={<DeleteAccountPage />} />
+                <Route path="/unsubscribe" element={<UnsubscribePage />} />
 
                 {/* Account settings (protected) */}
                 <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />

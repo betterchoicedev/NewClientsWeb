@@ -1,0 +1,108 @@
+// Run: node --test tests/emailUpdates.test.js
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { CONSENT_TEXT, getEmailUpdates, setEmailUpdates, unsubscribe } = require('../services/email-updates');
+
+const NOW = new Date('2026-12-28T10:00:00Z');
+const TOKEN = '3f1f5a0e-6f0a-4a53-9f0d-0c2a4f1f7b11';
+
+function fakeDB(rows = [], fail = false) {
+  const from = (table) => {
+    assert.equal(table, 'email_subscriptions');
+    const q = { op: 'select', filters: [], payload: null };
+    const run = () => {
+      if (fail) return { data: null, error: { message: 'down' } };
+      const hit = rows.filter((r) => q.filters.every(([k, v]) => r[k] === v));
+      if (q.op === 'update') hit.forEach((r) => Object.assign(r, q.payload));
+      if (q.op === 'upsert') {
+        const old = rows.find((r) => r.user_id === q.payload.user_id);
+        if (old) Object.assign(old, q.payload);
+        else rows.push({ unsubscribe_token: TOKEN, ...q.payload });
+      }
+      return { data: hit, error: null };
+    };
+    const b = {
+      select() { return b; },
+      update(p) { q.op = 'update'; q.payload = p; return b; },
+      upsert(p, o) { assert.equal(o.onConflict, 'user_id'); q.op = 'upsert'; q.payload = p; return b; },
+      eq(k, v) { q.filters.push([k, v]); return b; },
+      maybeSingle() { const r = run(); return Promise.resolve({ data: r.data?.[0] || null, error: r.error }); },
+      then(ok, no) { return Promise.resolve(run()).then(ok, no); },
+    };
+    return b;
+  };
+  return { clientDB: { from }, rows };
+}
+
+test('nobody is on the list until they say yes', async () => {
+  const db = fakeDB();
+  assert.deepEqual(await getEmailUpdates('u1', db), { subscribed: false });
+});
+
+test('only a real true subscribes; anything unclear is refused and saves nothing', async () => {
+  const db = fakeDB();
+  for (const subscribed of [undefined, null, 'true', 'false', 1, 0, {}, []]) {
+    await assert.rejects(setEmailUpdates('u1', { subscribed }, db), { status: 400 }, String(subscribed));
+  }
+  await assert.rejects(setEmailUpdates('u1', undefined, db), { status: 400 });
+  assert.equal(db.rows.length, 0);
+});
+
+test('a yes keeps when, where and the exact words', async () => {
+  const db = fakeDB();
+  await setEmailUpdates('u1', { subscribed: true, language: 'he', source: 'signup', user_id: 'someone-else' }, { ...db, now: NOW });
+  assert.equal(db.rows.length, 1);
+  const { user_id, language, source, consent_text, consented_at } = db.rows[0];
+  assert.deepEqual(
+    { user_id, language, source, consent_text, consented_at },
+    { user_id: 'u1', language: 'he', source: 'signup', consent_text: CONSENT_TEXT.he, consented_at: NOW.toISOString() },
+  );
+});
+
+test('a no before any yes leaves no trace', async () => {
+  const db = fakeDB();
+  assert.deepEqual(await setEmailUpdates('u1', { subscribed: false }, db), { subscribed: false });
+  assert.equal(db.rows.length, 0);
+});
+
+test('off in Settings, then on again: a new yes with a new date', async () => {
+  const db = fakeDB();
+  await setEmailUpdates('u1', { subscribed: true }, { ...db, now: NOW });
+  await setEmailUpdates('u1', { subscribed: false }, { ...db, now: NOW });
+  assert.equal(db.rows[0].subscribed, false);
+  assert.equal(db.rows[0].unsubscribed_at, NOW.toISOString());
+  const later = new Date('2027-01-02T10:00:00Z');
+  await setEmailUpdates('u1', { subscribed: true }, { ...db, now: later });
+  assert.equal(db.rows[0].subscribed, true);
+  assert.equal(db.rows[0].unsubscribed_at, null);
+  assert.equal(db.rows[0].consented_at, later.toISOString());
+});
+
+test('the link in the email works without signing in, twice, and only for its owner', async () => {
+  const db = fakeDB([
+    { user_id: 'u1', subscribed: true, unsubscribe_token: TOKEN },
+    { user_id: 'u2', subscribed: true, unsubscribe_token: '00000000-0000-4000-8000-000000000000' },
+  ]);
+  await unsubscribe(TOKEN.toUpperCase(), { ...db, now: NOW });
+  await unsubscribe(TOKEN, { ...db, now: new Date('2027-01-01T00:00:00Z') });
+  assert.equal(db.rows[0].subscribed, false);
+  assert.equal(db.rows[0].unsubscribed_at, NOW.toISOString()); // the first time counts
+  assert.equal(db.rows[1].subscribed, true);
+});
+
+test('a broken link is refused; an unknown one gives nothing away', async () => {
+  const db = fakeDB([{ user_id: 'u1', subscribed: true, unsubscribe_token: TOKEN }]);
+  for (const bad of [undefined, '', 'abc', ['x'], `${TOKEN}x`]) {
+    await assert.rejects(unsubscribe(bad, db), { status: 400 });
+  }
+  assert.deepEqual(await unsubscribe('11111111-1111-4111-8111-111111111111', db), { subscribed: false });
+  assert.equal(db.rows[0].subscribed, true);
+});
+
+test('a database error is never reported as done', async () => {
+  const db = fakeDB([], true);
+  await assert.rejects(unsubscribe(TOKEN, db), { status: 500 });
+  await assert.rejects(setEmailUpdates('u1', { subscribed: true }, db), { status: 500 });
+  await assert.rejects(getEmailUpdates('u1', db), { status: 500 });
+});
