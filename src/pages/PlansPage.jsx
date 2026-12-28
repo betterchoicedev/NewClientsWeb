@@ -132,7 +132,8 @@ function PlanOption({ id, selected, onSelect, title, price, note, badge }) {
           <span className="text-[15px] font-bold text-bc-text">{title}</span>
           {badge ? <span className="text-[13px] font-bold text-bc-accent-text">{badge}</span> : null}
         </span>
-        <span className="mt-1 block text-[28px] leading-tight font-choice font-medium text-bc-text">{price}</span>
+        {/* The system font: Choice Sans leaves a gap after the digit 1, so $144 reads as "$1 44". */}
+        <span className="mt-1 block text-[28px] leading-tight font-bold text-bc-text">{price}</span>
         {note ? <span className="mt-1 block text-[13px] font-semibold text-bc-muted">{note}</span> : null}
       </span>
     </label>
