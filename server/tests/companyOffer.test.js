@@ -124,15 +124,18 @@ function stubModule(relPath, exportsValue) {
 function loadControllerWith({ company }) {
   const created = [];
   const stripeStub = {
-    checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; } } },
+    checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; }, list: async () => ({ data: [] }) } },
     customers: {
+      search: async () => ({ data: [] }),
       list: async () => ({ data: [] }),
       create: async () => ({ id: 'cus_1' }),
       update: async () => ({}),
     },
     promotionCodes: { list: async () => ({ data: [] }) },
+    subscriptions: { list: async () => ({ data: [] }) },
   };
-  const dbStub = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) };
+  const noRows = { in: () => ({ order: () => ({ limit: async () => ({ data: [] }) }) }) };
+  const dbStub = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }), ...noRows }) }) }) };
   stubModule('config/stripe.js', stripeStub);
   stubModule('config/db.js', { clientDB: dbStub, adminDB: dbStub, supabaseAuth: dbStub });
   stubModule('services/membership-pricing.js', {
@@ -169,9 +172,13 @@ test('checkout: company user gets the company price, 30-day trial and offer meta
   assert.equal(cfg.subscription_data.metadata.offer_company_id, 'c1');
   assert.equal(cfg.subscription_data.metadata.offer_active_days_needed, '25');
   assert.equal(cfg.subscription_data.metadata.plan, 'yearly');
+  // From the app: only the currency the app showed.
+  assert.deepEqual(cfg.adaptive_pricing, { enabled: false });
 
   const res2 = fakeRes();
   await ctrl.createCheckoutSession(req({ plan: 'monthly' }), res2);
+  // From the website: Stripe's own setting decides.
+  assert.equal(created[1].adaptive_pricing, undefined);
   assert.deepEqual(created[1].line_items, [{ price: 'price_volley_month', quantity: 1 }]);
 });
 

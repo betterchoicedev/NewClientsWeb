@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { isFromApp } from '../../lib/fromApp';
 import { Moon, Sun } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -41,8 +42,36 @@ const copy = {
   },
 };
 
-export function MarketingHeader() {
+function LanguageButton() {
   const { language, toggleLanguage } = useLanguage();
+  const c = copy[language] || copy.english;
+  return (
+    <button
+      type="button"
+      onClick={toggleLanguage}
+      aria-label={`${c.otherLanguage} · ${c.otherLanguageLabel}`}
+      lang={language === 'hebrew' ? 'en' : 'he'}
+      className={`${textButton} px-2 sm:px-3 whitespace-nowrap`}
+    >
+      {c.otherLanguage}
+    </button>
+  );
+}
+
+/** From the app: the name and the language switch, with no link to anywhere. */
+function AppHeader() {
+  return (
+    <header className="bg-bc-surface border-b border-bc-border">
+      <div className="mx-auto max-w-6xl h-16 px-4 sm:px-6 flex items-center justify-between gap-2">
+        <Mark size={28} />
+        <LanguageButton />
+      </div>
+    </header>
+  );
+}
+
+export function MarketingHeader() {
+  const { language } = useLanguage();
   const { isDarkMode, toggleTheme } = useTheme();
   const { isAuthenticated } = useAuth();
   const c = copy[language] || copy.english;
@@ -57,15 +86,7 @@ export function MarketingHeader() {
         </Link>
 
         <nav className="flex items-center gap-1 sm:gap-2">
-          <button
-            type="button"
-            onClick={toggleLanguage}
-            aria-label={`${c.otherLanguage} · ${c.otherLanguageLabel}`}
-            lang={language === 'hebrew' ? 'en' : 'he'}
-            className={`${textButton} px-2 sm:px-3 whitespace-nowrap`}
-          >
-            {c.otherLanguage}
-          </button>
+          <LanguageButton />
           <button
             type="button"
             onClick={toggleTheme}
@@ -107,14 +128,19 @@ function MarketingFooter() {
   );
 }
 
-/** Public pages: wordmark, language, theme, Download, Log in. No feature navigation. */
+/**
+ * Public pages: wordmark, language, theme, Download, Log in. No feature navigation.
+ * With ?from=app (the Android app opens Terms and Privacy this way) nothing links onward:
+ * a page opened from the app must not lead on to a payment.
+ */
 export default function MarketingShell({ children, className = '' }) {
   const { direction } = useLanguage();
+  const fromApp = isFromApp();
   return (
     <div dir={direction} className={`min-h-screen flex flex-col bg-bc-canvas text-bc-text font-system text-start ${className}`}>
-      <MarketingHeader />
+      {fromApp ? <AppHeader /> : <MarketingHeader />}
       <main className="flex-1">{children}</main>
-      <MarketingFooter />
+      {fromApp ? null : <MarketingFooter />}
     </div>
   );
 }

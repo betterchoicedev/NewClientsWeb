@@ -5,6 +5,7 @@ import {
   hasOAuthHash,
   parseHashParams,
 } from '../lib/apiClient';
+import { afterLoginPath } from '../lib/afterLogin';
 import { bootstrapClientRecordIfMissing } from '../supabase/auth';
 
 /**
@@ -48,7 +49,7 @@ function OAuthHashHandler() {
       } catch (e) {
         console.warn('[OAuthHashHandler] client bootstrap failed (non-blocking):', e);
       }
-      navigate('/account', { replace: true });
+      navigate(afterLoginPath(), { replace: true });
     })();
   }, [location.pathname, location.hash, navigate]);
 

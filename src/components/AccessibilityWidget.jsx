@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Accessibility, FileText, Heading, Link2, Pause, RotateCcw, Type, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { keepFromApp } from '../lib/fromApp';
 
 // Colors: site pages use the BetterApp tokens. On /landing the company page sets
 // its DB-configured colors as --theme-* variables on its own root, so the widget
@@ -392,7 +393,7 @@ const AccessibilityWidget = () => {
           </button>
 
           <Link
-            to="/accessibility-statement"
+            to={keepFromApp('/accessibility-statement')}
             className={`flex items-center justify-center gap-2 text-[14px] font-semibold text-[var(--aw-text)] underline underline-offset-4 decoration-[var(--aw-border)] hover:decoration-[var(--aw-accent)] rounded ${focus}`}
             onClick={() => setIsOpen(false)}
           >
