@@ -63,7 +63,14 @@ async function hadSubscriptionBefore(userId) {
 // Days until a free-month user's first charge if they pay now (0 = charged at once).
 function freeMonthTrialDays(row, now = Date.now()) {
   const trialEnd = freeMonthCheckoutTrialEnd(row, new Date(now));
-  return trialEnd ? Math.ceil((trialEnd * 1000 - now) / 86_400_000) : 0;
+  return trialEnd ? Math.floor((trialEnd * 1000 - now) / 86_400_000) : 0;
+}
+
+// The moment of that first charge, the same value checkout sends to Stripe. The app shows its
+// date: counting whole days from now can land one day after the real charge.
+function freeMonthFirstChargeAt(row, now = Date.now()) {
+  const trialEnd = freeMonthCheckoutTrialEnd(row, new Date(now));
+  return trialEnd ? new Date(trialEnd * 1000).toISOString() : null;
 }
 
 async function getExchangeRates(req, res) {
@@ -322,6 +329,9 @@ async function createCheckoutSession(req, res) {
       metadata: { priceId, user_id: userId, ...safeMeta },
       allow_promotion_codes: true,
     };
+    // The app shows its prices in US dollars, so its checkout stays in US dollars too.
+    // The store rules want one currency from the plans screen to the payment page.
+    if (returnToApp) sessionConfig.adaptive_pricing = { enabled: false };
 
     if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
       try {
@@ -686,7 +696,13 @@ async function getMembershipPrices(req, res) {
     const companyOffer = await loadUserCompanyOffer(req.userId);
     const freeMonthRow = await loadFreeMonthRow(req.userId);
     // Free-month users see when they would be charged, not another trial.
-    const freeMonthOverride = freeMonthRow ? { trialDays: freeMonthTrialDays(freeMonthRow), earnedFreeMonth: null } : {};
+    const freeMonthOverride = freeMonthRow 
+      ? {
+          trialDays: freeMonthTrialDays(freeMonthRow),
+          firstChargeAt: freeMonthFirstChargeAt(freeMonthRow),
+          earnedFreeMonth: null,
+        }
+      : {};
     // Someone who subscribed before sees a charge today, the same as checkout will do.
     const returningOverride =
       !freeMonthRow && (await hadSubscriptionBefore(req.userId)) ? { trialDays: 0, earnedFreeMonth: null } : {};

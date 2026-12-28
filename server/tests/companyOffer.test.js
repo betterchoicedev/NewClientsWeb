@@ -169,9 +169,13 @@ test('checkout: company user gets the company price, 30-day trial and offer meta
   assert.equal(cfg.subscription_data.metadata.offer_company_id, 'c1');
   assert.equal(cfg.subscription_data.metadata.offer_active_days_needed, '25');
   assert.equal(cfg.subscription_data.metadata.plan, 'yearly');
+  // From the app: only the currency the app showed.
+  assert.deepEqual(cfg.adaptive_pricing, { enabled: false });
 
   const res2 = fakeRes();
   await ctrl.createCheckoutSession(req({ plan: 'monthly' }), res2);
+  // From the website: Stripe's own setting decides.
+  assert.equal(created[1].adaptive_pricing, undefined);
   assert.deepEqual(created[1].line_items, [{ price: 'price_volley_month', quantity: 1 }]);
 });
 
