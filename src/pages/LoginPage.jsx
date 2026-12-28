@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { signInWithGoogle, resetPassword, signIn } from '../supabase/auth';
+import { afterLoginPath, rememberAfterLogin } from '../lib/afterLogin';
 import { AuthShell, AuthField, AuthNotice, AuthDivider, GoogleIcon } from '../components/brand/AuthShell';
 import { card, primaryButton, secondaryButton, focusClass } from '../components/brand/ui';
 
@@ -25,6 +26,7 @@ function LoginPage() {
   const { language, toggleLanguage } = useLanguage();
   const isHebrew = language === 'hebrew';
   const navigate = useNavigate();
+  const location = useLocation();
   const { isAuthenticated } = useAuth();
   
   const [formData, setFormData] = useState({
@@ -44,10 +46,15 @@ function LoginPage() {
   const [resetSuccess, setResetSuccess] = useState(false);
   const [resetError, setResetError] = useState('');
 
+  // Someone sent here from the plans page goes back to it after signing in.
+  useEffect(() => {
+    rememberAfterLogin(location.state?.from);
+  }, [location.state]);
+
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/account');
+      navigate(afterLoginPath());
     }
   }, [isAuthenticated, navigate]);
 
@@ -162,7 +169,7 @@ function LoginPage() {
         }
       }
 
-      navigate('/account');
+      navigate(afterLoginPath());
     } catch (err) {
       console.error('Login error:', err);
       setError(language === 'hebrew' ? 'אירעה שגיאה בהתחברות' : 'An error occurred during login');

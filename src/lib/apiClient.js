@@ -3,7 +3,7 @@
  * No Supabase keys or clients in the browser.
  */
 
-const SESSION_KEY = 'bc_auth_session';
+export const SESSION_KEY = 'bc_auth_session';
 
 export const getApiUrl = () =>
   //process.env.REACT_APP_API_URL || 
@@ -47,10 +47,10 @@ export function getAuthHeaders(extra = {}) {
 
 /**
  * @param {string} path - e.g. '/api/auth/me'
- * @param {RequestInit & { skipAuth?: boolean, parseJson?: boolean }} options
+ * @param {RequestInit & { skipAuth?: boolean, parseJson?: boolean, timeoutMs?: number }} options
  */
 export async function apiFetch(path, options = {}) {
-  const { skipAuth = false, parseJson = true, headers: optHeaders, ...fetchOptions } = options;
+  const { skipAuth = false, parseJson = true, timeoutMs, headers: optHeaders, ...fetchOptions } = options;
   const url = path.startsWith('http') ? path : `${getApiUrl()}${path}`;
 
   const headers = {
@@ -67,16 +67,29 @@ export async function apiFetch(path, options = {}) {
     }
   }
 
-  const response = await fetch(url, {
-    ...fetchOptions,
-    headers,
-  });
-
-  if (!parseJson) {
-    return response;
+  let timer;
+  if (timeoutMs) {
+    const abort = new AbortController();
+    fetchOptions.signal = abort.signal;
+    timer = setTimeout(() => abort.abort(), timeoutMs);
   }
 
-  const result = await response.json().catch(() => ({}));
+  let response;
+  let result;
+  try {
+    response = await fetch(url, {
+      ...fetchOptions,
+      headers,
+    });
+
+    if (!parseJson) {
+      return response;
+    }
+
+    result = await response.json().catch(() => ({}));
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!response.ok) {
     const err = new Error(result.error || result.message || `Request failed (${response.status})`);

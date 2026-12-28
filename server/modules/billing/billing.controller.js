@@ -8,13 +8,14 @@ const {
   MEMBERSHIP_PORTAL_CONFIGURATION_ID,
   BOI_EXCHANGE_RATES_URL,
 } = require('../../utils/constants');
-const { handleCheckoutCompleted, handleSubscriptionCreated } = require('../../services/stripe.service');
+const { handleCheckoutCompleted, handleSubscriptionCreated, handleSubscriptionUpdated } = require('../../services/stripe.service');
 const { getMembershipOffer, toPublicOffer } = require('../../services/membership-pricing');
 const {
   COMPANY_OFFER_SUBSCRIPTION_TYPE,
   offerPlanForPrice,
   toPublicCompanyOffer,
   offerSubscriptionMetadata,
+  isCompanyOfferSubscription,
   buildOfferProgress,
   getUserCompanyOffer,
 } = require('../../services/company-offer');
@@ -25,17 +26,20 @@ function loadUserCompanyOffer(userId) {
   return getUserCompanyOffer(userId, { clientDB, adminDB, resolveUserCompany });
 }
 
-// The clients row when the user is on the no-card free month, else null.
-async function loadFreeMonthRow(userId) {
+// The clients row when the user is on the no-card free month, else null. Strict: a read that
+// failed throws, so a checkout never charges earlier because we could not look.
+async function loadFreeMonthRow(userId, { strict = false } = {}) {
   if (!userId) return null;
   try {
-    const { data } = await clientDB
+    const { data, error } = await clientDB
       .from('clients')
       .select('subscription_type, subscription_status, subscription_expires_at')
       .eq('user_id', userId)
       .maybeSingle();
+    if (error) throw error;
     return isFreeMonthRow(data) ? data : null;
   } catch (err) {
+    if (strict) throw err;
     console.warn('Could not load free month state', err.message);
     return null;
   }
@@ -58,6 +62,121 @@ async function hadSubscriptionBefore(userId) {
     console.warn('Could not check for an earlier subscription', err.message);
     return false;
   }
+}
+
+// A membership in one of these states is still being billed.
+const LIVE_SUBSCRIPTION_STATUSES = new Set(['trialing', 'active', 'past_due', 'unpaid']);
+
+function isLiveMembership(subscription, userId) {
+  if (!LIVE_SUBSCRIPTION_STATUSES.has(subscription?.status)) return false;
+  // Two accounts can share one Stripe customer (same email): only this user's own counts.
+  const owner = subscription.metadata?.user_id;
+  if (owner && owner !== userId) return false;
+  const price = subscription.items?.data?.[0]?.price;
+  return isMembershipPrice(price?.id, price?.product) || isCompanyOfferSubscription(subscription);
+}
+
+// What Stripe lists for one customer. A saved customer that Stripe no longer knows has nothing.
+async function listFor(customer, list) {
+  try {
+    return (await list(customer)).data || [];
+  } catch (err) {
+    if (err?.code === 'resource_missing') return [];
+    throw err;
+  }
+}
+
+// Whose plan this is when Stripe does not say: our own row knows.
+async function savedForSomeoneElse(subscriptionId, userId) {
+  const { data, error } = await clientDB
+    .from('stripe_subscriptions')
+    .select('user_id')
+    .eq('stripe_subscription_id', subscriptionId)
+    .maybeSingle();
+  if (error) throw error;
+  return Boolean(data?.user_id && data.user_id !== userId);
+}
+
+// The membership this user already pays for, or null. Asks Stripe, not only our table: our row
+// arrives by webhook, so it can be missing right after a payment or stale after a cancellation.
+async function findLiveMembership(userId, customerIds) {
+  for (const customerId of customerIds) {
+    const subs = await listFor(customerId, (customer) => stripe.subscriptions.list({ customer, status: 'all', limit: 20 }));
+    for (const sub of subs) {
+      if (!isLiveMembership(sub, userId)) continue;
+      if (sub.metadata?.user_id || !(await savedForSomeoneElse(sub.id, userId))) return sub;
+    }
+  }
+  // Our own row says whose plan it is, also when Stripe still has the login they used before.
+  const row = await findCurrentSubscription(userId);
+  if (!row?.stripe_subscription_id) return null;
+  try {
+    const sub = await stripe.subscriptions.retrieve(row.stripe_subscription_id);
+    const own = { ...sub, metadata: { ...sub.metadata, user_id: userId } };
+    return isLiveMembership(own, userId) ? own : null;
+  } catch (err) {
+    if (err?.code === 'resource_missing') return null;
+    throw err;
+  }
+}
+
+// This user's unpaid checkouts that can still be paid, newest first.
+async function openCheckouts(userId, customerIds) {
+  const lists = await Promise.all(
+    customerIds.map((id) => listFor(id, (customer) => stripe.checkout.sessions.list({ customer, limit: 50 }))),
+  );
+  return lists
+    .flat()
+    .filter((s) => s.status === 'open' && s.mode === 'subscription' && s.metadata?.user_id === userId)
+    .sort((x, y) => (y.created || 0) - (x.created || 0) || (x.id < y.id ? 1 : -1));
+}
+
+const closeCheckouts = (sessions) => Promise.all(sessions.map((s) => stripe.checkout.sessions.expire(s.id)));
+
+// Every Stripe customer that can hold this user's plan or an open checkout: after an email change,
+// or when two were made by mistake, there is more than one.
+async function stripeCustomerIds(userId, currentId, sameEmail) {
+  const [found, rows] = await Promise.all([
+    stripe.customers.search({ query: `metadata['user_id']:'${userId}'`, limit: 20 }).catch((err) => {
+      console.warn('Could not search for older Stripe customers', err.message);
+      return { data: [] };
+    }),
+    clientDB.from('stripe_subscriptions').select('stripe_customer_id').eq('user_id', userId),
+  ]);
+  if (rows.error) throw rows.error;
+  const ids = [
+    currentId,
+    ...sameEmail.map((c) => c.id),
+    ...(found.data || []).map((c) => c.id),
+    ...(rows.data || []).map((r) => r.stripe_customer_id),
+  ];
+  return [...new Set(ids.filter(Boolean))];
+}
+
+// Writes a membership and the access it gives, from what Stripe says now. "Created" saves a new
+// row; "updated" corrects an old row or access that was missed. Nothing to do when both are right:
+// each of them also finishes onboarding, which builds a meal plan.
+async function saveMembership(subscription, userId) {
+  const own = subscription.metadata?.user_id
+    ? subscription
+    : { ...subscription, metadata: { ...subscription.metadata, user_id: userId } };
+  const { data: row } = await clientDB
+    .from('stripe_subscriptions')
+    .select('status')
+    .eq('stripe_subscription_id', own.id)
+    .maybeSingle();
+  if (!row) {
+    const { sendWhatsAppWelcomeByUserId } = require('../../services/whatsapp.service');
+    await handleSubscriptionCreated(own, { clientDB, adminDB, sendWhatsAppWelcomeByUserId });
+    return;
+  }
+  const { data: client } = await clientDB
+    .from('clients')
+    .select('subscription_status, onboarding_completed')
+    .eq('user_id', userId)
+    .maybeSingle();
+  const right = row.status === own.status && client?.subscription_status === own.status && client?.onboarding_completed;
+  if (!right) await handleSubscriptionUpdated(own, { clientDB, adminDB });
 }
 
 // Days until a free-month user's first charge if they pay now (0 = charged at once).
@@ -235,6 +354,11 @@ async function createCheckoutSession(req, res) {
       metadata: clientMeta = {},
     } = req.body || {};
 
+    // The page was opened for one account and another one signed in since, in a second tab.
+    if (req.body?.shown?.userId && req.body.shown.userId !== userId) {
+      return res.status(409).json({ error: 'Signed in with another account', code: 'other_account' });
+    }
+
     const requestedPlan = rawPlan === 'yearly' || rawPlan === 'monthly' ? rawPlan : null;
     let priceId = rawPriceId;
     let membershipPlan = null;
@@ -296,13 +420,20 @@ async function createCheckoutSession(req, res) {
     const customerEmail = req.authUser?.email || req.clientRecord?.email || null;
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin.replace(/\/$/, '') : null;
     const returnToApp = req.body?.returnToApp === true;
+    // The website's plans page: come back to it either way, so it can confirm or offer the plans again.
+    const returnToPlans = !returnToApp && req.body?.returnTo === 'plans';
+    const plansUrl = `${origin || 'https://betterchoice.one'}/plans`;
     const successUrl = returnToApp
       ? 'betterchoicemobile://onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}'
+      : returnToPlans
+      ? `${plansUrl}?session_id={CHECKOUT_SESSION_ID}`
       : origin
         ? `${origin}/payment-success?session_id={CHECKOUT_SESSION_ID}`
         : 'https://betterchoice.one/payment-success?session_id={CHECKOUT_SESSION_ID}';
     const cancelUrl = returnToApp
       ? 'betterchoicemobile://onboarding?checkout=cancel'
+      : returnToPlans
+      ? `${plansUrl}?checkout=cancel`
       : origin
         ? `${origin}/profile?onboarding=payment`
         : 'https://betterchoice.one/payment-cancel';
@@ -329,9 +460,9 @@ async function createCheckoutSession(req, res) {
       metadata: { priceId, user_id: userId, ...safeMeta },
       allow_promotion_codes: true,
     };
-    // The app shows its prices in US dollars, so its checkout stays in US dollars too.
-    // The store rules want one currency from the plans screen to the payment page.
-    if (returnToApp) sessionConfig.adaptive_pricing = { enabled: false };
+    // The app and the website's plans page show prices in US dollars, so checkout stays in US
+    // dollars too: one currency from the plans to the payment page.
+    if (returnToApp || returnToPlans) sessionConfig.adaptive_pricing = { enabled: false };
 
     if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
       try {
@@ -340,12 +471,18 @@ async function createCheckoutSession(req, res) {
         if (stripePromoCode?.id) {
           sessionConfig.discounts = [{ promotion_code: stripePromoCode.id }];
           delete sessionConfig.allow_promotion_codes;
+          sessionConfig.metadata.promo_code = promoCode.trim().toUpperCase();
         }
       } catch (promoLookupError) {
         console.warn('⚠️ Failed to lookup/apply Stripe promo code:', promoLookupError?.message);
       }
+      // The plans page promised this discount: never go on to the full price without a word.
+      if (returnToPlans && !sessionConfig.discounts) {
+        return res.status(400).json({ error: 'The discount is not available', code: 'discount_unavailable' });
+      }
     }
 
+    let customerIds = [];
     try {
       const customers = await stripe.customers.list({ email: customerEmail || undefined, limit: 20 });
       const existingCustomer =
@@ -357,12 +494,50 @@ async function createCheckoutSession(req, res) {
           await stripe.customers.update(existingCustomer.id, { metadata: { ...existingCustomer.metadata, user_id: userId } });
         }
       } else if (customerEmail) {
-        const customer = await stripe.customers.create({ email: customerEmail, metadata: { user_id: userId } });
+        // The key gives two requests at the same moment one customer, so each sees the other's
+        // checkout. It changes every ten minutes: Stripe repeats a failed answer for the same key.
+        const customer = await stripe.customers.create(
+          { email: customerEmail, metadata: { user_id: userId } },
+          { idempotencyKey: `customer-${userId}-${customerEmail}-${Math.floor(Date.now() / 600_000)}` },
+        );
         sessionConfig.customer = customer.id;
       }
+      if (membershipPlan) {
+        const sameEmail = customerEmail ? customers.data.filter((c) => c.email === customerEmail) : [];
+        customerIds = await stripeCustomerIds(userId, sessionConfig.customer, sameEmail);
+      }
     } catch (customerError) {
+      // Without the customer we cannot see a plan they already have: sell nothing.
+      if (membershipPlan) throw customerError;
       console.error('Error handling customer:', customerError);
       if (customerEmail) sessionConfig.customer_email = customerEmail;
+    }
+
+    // Never sell a second membership to someone who already has one.
+    if (membershipPlan) {
+      // First the open payment pages, then the plans: one paid in between shows up as a plan.
+      const older = await openCheckouts(userId, customerIds);
+      let live = await findLiveMembership(userId, customerIds);
+      if (!live && older.length) {
+        // Close older unpaid checkouts, so two open payment pages cannot both be paid. One may be
+        // getting paid right now, so look again after closing them.
+        const closeError = await closeCheckouts(older).then(() => null, (err) => err);
+        live = await findLiveMembership(userId, customerIds);
+        // Another request may have closed them first: only a page that is still open is a problem.
+        if (!live && closeError) {
+          const ids = new Set(older.map((s) => s.id));
+          if ((await openCheckouts(userId, customerIds)).some((s) => ids.has(s.id))) throw closeError;
+        }
+      }
+      if (live) {
+        // Paid, but our own record is missing or old: save it now, so the account opens.
+        try {
+          await saveMembership(live, userId);
+        } catch (saveError) {
+          console.error('Could not save the live membership:', saveError);
+        }
+        return res.status(409).json({ error: 'You already have a subscription', code: 'already_subscribed' });
+      }
     }
 
     const boundMeta = { user_id: userId, price_id: priceId, created_at: new Date().toISOString(), ...safeMeta, ...(offerMeta || {}) };
@@ -377,7 +552,7 @@ async function createCheckoutSession(req, res) {
     }
     // A free-month user already had their trial: no Stripe trial on top of it. If they
     // pay before the free month ends, the first charge waits for its last day.
-    const freeMonthRow = membershipPlan ? await loadFreeMonthRow(userId) : null;
+    const freeMonthRow = membershipPlan ? await loadFreeMonthRow(userId, { strict: true }) : null;
     // The free days are for a first subscription; someone coming back is charged at once.
     const returning = membershipPlan && !freeMonthRow && trialDays > 0 ? await hadSubscriptionBefore(userId) : false;
     if (returning) {
@@ -413,7 +588,43 @@ async function createCheckoutSession(req, res) {
       sessionConfig.payment_intent_data = { metadata: boundMeta };
     }
 
-    const session = await stripe.checkout.sessions.create(sessionConfig);
+    // The page says what it showed. If the price or the free days changed since, or could not be
+    // read just now, show the new deal before anyone pays.
+    const shown = membershipPlan ? req.body?.shown : null;
+    if (shown) {
+      const yearly = membershipPlan === 'yearly';
+      const dollars = offerMeta
+        ? (yearly ? companyOffer.offer.yearlyDollars : companyOffer.offer.monthlyDollars)
+        : (yearly ? offer?.yearlyCents : offer?.monthlyCents) / 100;
+      const { trial_end: trialEnd, trial_period_days: freeDays } = sessionConfig.subscription_data || {};
+      // A free month ends on a known day. Other free days start at checkout, so their number counts:
+      // the clock of the person's own device can be wrong.
+      const sameDate = trialEnd
+        ? Math.abs(new Date(shown.firstChargeAt || 0).getTime() - trialEnd * 1000) < 86_400_000
+        : Number(shown.trialDays || 0) === Number(freeDays || 0);
+      if (Number(shown.dollars) !== dollars || !sameDate) {
+        return res.status(409).json({ error: 'The price or the date changed', code: 'offer_changed' });
+      }
+    }
+
+    let session = await stripe.checkout.sessions.create(sessionConfig);
+    if (membershipPlan) {
+      // Two taps or two tabs at the same moment: only the newest payment page stays open.
+      try {
+        const [newest, ...rest] = await openCheckouts(userId, customerIds);
+        if (newest?.url && newest.id !== session.id) {
+          const same = newest.success_url === successUrl
+            && newest.metadata?.plan === membershipPlan
+            && (newest.metadata?.promo_code || '') === (sessionConfig.metadata.promo_code || '');
+          session = same ? newest : null;
+        }
+        await closeCheckouts(rest);
+      } catch (closeError) {
+        console.warn('Could not close a checkout opened at the same moment', closeError.message);
+      }
+    }
+    // A newer request chose something else: never send this one to that payment.
+    if (!session) return res.status(409).json({ error: 'Another payment page was just opened', code: 'checkout_replaced' });
     res.json({ sessionId: session.id, url: session.url });
   } catch (error) {
     console.error('Error creating checkout session:', error);
@@ -607,11 +818,19 @@ async function processCheckoutSession(req, res) {
       if (subscriptionId) {
         const subscription = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['items.data.price'] });
         const { sendWhatsAppWelcomeByUserId } = require('../../services/whatsapp.service');
-        await handleSubscriptionCreated(subscription, { clientDB, adminDB, sendWhatsAppWelcomeByUserId });
+        // The owner is whoever the checkout was opened for, never the person asking.
+        if (subscription.metadata?.user_id && LIVE_SUBSCRIPTION_STATUSES.has(subscription.status)) {
+          await saveMembership(subscription, subscription.metadata.user_id);
+        } else {
+          await handleSubscriptionCreated(subscription, { clientDB, adminDB, sendWhatsAppWelcomeByUserId });
+        }
       }
 
       res.json({
         success: true,
+        // An old link to a plan that has ended since.
+        ended: typeof subscriptionRef === 'object' && ['canceled', 'incomplete_expired'].includes(subscriptionRef?.status),
+        mine: !session.metadata?.user_id || session.metadata.user_id === req.userId,
         message: 'Checkout session processed successfully',
         sessionId: session.id,
         subscriptionId,
@@ -629,7 +848,7 @@ async function processCheckoutSession(req, res) {
 async function findCurrentSubscription(userId) {
   const { data, error } = await clientDB
     .from('stripe_subscriptions')
-    .select('stripe_subscription_id, stripe_price_id, subscription_type, status, cancel_at_period_end, current_period_end, created_at')
+    .select('stripe_subscription_id, stripe_customer_id, stripe_price_id, subscription_type, status, cancel_at_period_end, current_period_end, created_at')
     .eq('user_id', userId)
     .in('status', ['trialing', 'active', 'past_due'])
     .order('created_at', { ascending: false })
@@ -775,15 +994,16 @@ async function createPortalSession(req, res) {
     const userId = req.userId;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-    const customers = await stripe.customers.search({
-      query: `metadata['user_id']:'${userId}'`,
-      limit: 1,
-    });
-    const customer = customers.data[0];
-    if (!customer) return res.status(404).json({ error: 'No billing account yet' });
+    // The customer that holds the plan first: one person can have more than one.
+    let customerId = (await findCurrentSubscription(userId))?.stripe_customer_id;
+    if (!customerId) {
+      const customers = await stripe.customers.search({ query: `metadata['user_id']:'${userId}'`, limit: 1 });
+      customerId = customers.data[0]?.id;
+    }
+    if (!customerId) return res.status(404).json({ error: 'No billing account yet' });
 
     const session = await stripe.billingPortal.sessions.create({
-      customer: customer.id,
+      customer: customerId,
       return_url: 'https://betterchoice.one/account',
       configuration: MEMBERSHIP_PORTAL_CONFIGURATION_ID,
     });

@@ -10,6 +10,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 import AuthCallbackPage from './pages/AuthCallbackPage';
 import WhatsAppRegisterPage from './pages/WhatsAppRegisterPage';
 import AccountPage from './pages/AccountPage';
+import PlansPage from './pages/PlansPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import TermsOfServicePage from './pages/TermsOfServicePage';
 import AccessibilityStatementPage from './pages/AccessibilityStatementPage';
@@ -63,6 +64,7 @@ function App() {
 
                 {/* Account settings (protected) */}
                 <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
+                <Route path="/plans" element={<RequireAuth><PlansPage /></RequireAuth>} />
                 <Route path="/profile" element={<Navigate to="/account" replace />} />
                 <Route path="/c/:companySlug/profile" element={<Navigate to="/account" replace />} />
                 {/* Stripe checkout returns: billing lives in account settings now */}

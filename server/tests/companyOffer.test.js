@@ -124,15 +124,18 @@ function stubModule(relPath, exportsValue) {
 function loadControllerWith({ company }) {
   const created = [];
   const stripeStub = {
-    checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; } } },
+    checkout: { sessions: { create: async (cfg) => { created.push(cfg); return { id: 'cs_1', url: 'https://checkout' }; }, list: async () => ({ data: [] }) } },
     customers: {
+      search: async () => ({ data: [] }),
       list: async () => ({ data: [] }),
       create: async () => ({ id: 'cus_1' }),
       update: async () => ({}),
     },
     promotionCodes: { list: async () => ({ data: [] }) },
+    subscriptions: { list: async () => ({ data: [] }) },
   };
-  const dbStub = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) };
+  const noRows = { in: () => ({ order: () => ({ limit: async () => ({ data: [] }) }) }) };
+  const dbStub = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }), ...noRows }) }) }) };
   stubModule('config/stripe.js', stripeStub);
   stubModule('config/db.js', { clientDB: dbStub, adminDB: dbStub, supabaseAuth: dbStub });
   stubModule('services/membership-pricing.js', {
