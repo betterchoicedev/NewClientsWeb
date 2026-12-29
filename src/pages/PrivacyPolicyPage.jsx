@@ -122,7 +122,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "אנחנו לא משתמשים לפרסום במה שאכלתם, במידע הבריאותי, בצ'אט או בתמונות. מיילים עם טיפים ומבצעים נשלח רק אם סימנתם שאתם רוצים אותם (סעיף 5.1). כדי למדוד את הפרסומות שלנו, האפליקציה מדווחת ל-Meta ול-Google על התקנות ועל שימוש, ולפעמים גם עם מזהה הפרסום של הטלפון. הפרטים, ומה אפשר לבחור, בסעיף 5.13."
+            "text": "אנחנו לא משתמשים לפרסום במה שאכלתם, במידע הבריאותי, בצ'אט או בתמונות. מיילים עם טיפים ומבצעים נשלח רק אם סימנתם שאתם רוצים אותם (סעיף 5.1). כדי למדוד את הפרסומות שלנו ולהתאים אותן, האפליקציה מדווחת ל-Meta ול-Google על התקנות ועל שימוש, ולפעמים גם עם מזהה הפרסום של הטלפון. הפרטים, ומה אפשר לבחור, בסעיף 5.13."
           }
         ]
       },
@@ -452,7 +452,7 @@ const content = {
             "ordered": false,
             "items": [
               {
-                "text": "שהאפליקציה הותקנה, מתי היא נפתחה וכמה זמן השתמשתם בה;",
+                "text": "שהאפליקציה הותקנה, עודכנה או הוסרה (הסרה: באנדרואיד), מתי היא נפתחה וכמה זמן השתמשתם בה;",
                 "children": []
               },
               {
@@ -460,7 +460,7 @@ const content = {
                 "children": []
               },
               {
-                "text": "מספר אקראי שכל רכיב יוצר בשביל האפליקציה;",
+                "text": "מספר אקראי שכל רכיב יוצר בשביל האפליקציה, ובאייפון גם מזהה ש-Apple נותנת לאפליקציות של אותו מפתח;",
                 "children": []
               },
               {
@@ -487,15 +487,15 @@ const content = {
           },
           {
             "type": "p",
-            "text": "**מה Google עושה עם זה:** היא מראה לנו כמה אנשים התקינו את האפליקציה וכמה חוזרים אליה, ואילו פרסומות ב-Google הביאו אותם. היא עשויה להשתמש במידע גם לפי מדיניות הפרטיות שלה. גם ל-Google אנחנו לא שולחים רשימות של משתמשים."
+            "text": "**מה Google עושה עם זה:** היא מראה לנו כמה אנשים התקינו את האפליקציה וכמה חוזרים אליה, ואילו פרסומות ב-Google הביאו אותם. היא עשויה להשתמש במידע גם לפי מדיניות הפרטיות שלה. גם ל-Google אנחנו לא שולחים רשימות של משתמשים. אבל חשבון Google Ads שלנו מחובר לחשבון שלנו ב-Google Play. דרך החיבור הזה Google יוצרת בעצמה קבוצות של אנשים שהתקינו את האפליקציה באנדרואיד, ואפשר לכוון אליהן פרסומות. החיבור פועל מחוץ לאפליקציה, ולכן אזור הזמן ו-30 הימים שבהמשך לא חלים עליו."
           },
           {
             "type": "p",
-            "text": "**איפה זה פועל:** המדידה חלה גם על בני 16 ו-17. היא לא פועלת בטלפון שאזור הזמן שלו הוא באזור הכלכלי האירופי או בבריטניה. אם כבר השתמשתם ב-BetterChoice לפני הגרסה הזאת של המדיניות, המדידה תתחיל אצלכם רק 30 יום אחרי שהודענו לכם עליה."
+            "text": "**איפה זה פועל:** המדידה חלה גם על בני 16 ו-17. היא לא פועלת בטלפון שאזור הזמן שלו הוא באזור הכלכלי האירופי או בבריטניה. אם כבר השתמשתם ב-BetterChoice לפני הגרסה הזאת של המדיניות, המדידה תתחיל אצלכם רק 30 יום אחרי שהודענו לכם עליה. אם התקנתם מחדש או החלפתם טלפון לפני כן, היא עשויה לפעול עד שתתחברו לחשבון."
           },
           {
             "type": "p",
-            "text": "**לכמה זמן:** אצלנו המידע הזה לא נשמר ולא מחובר לחשבון שלכם. Meta ו-Google שומרות אותו לפי המדיניות שלהן, ולכן מחיקת החשבון אצלנו לא מוחקת אותו אצלן. אפשר לבקש את זה מהן."
+            "text": "**לכמה זמן:** המידע הזה לא מחובר אצלנו לחשבון שלכם, ולכן מחיקת החשבון לא מוחקת אותו. Meta שומרת אותו לפי המדיניות שלה, ואפשר לבקש ממנה למחוק. המידע של Google נשמר בחשבון Google Analytics שלנו עד 14 חודשים. לבקשות: info@betterchoice.live."
           },
           {
             "type": "p",
@@ -735,7 +735,7 @@ const content = {
                 "children": []
               },
               {
-                "text": "מידע של מדידת פרסום (סעיף 5.13) נשמר אצל Meta ו-Google ולא אצלנו. מחיקת החשבון לא מוחקת אותו אצלן.",
+                "text": "מידע של מדידת פרסום (סעיף 5.13) נשמר אצל Meta ובחשבון Google Analytics שלנו. מחיקת החשבון לא מוחקת אותו.",
                 "children": []
               }
             ]
@@ -870,7 +870,7 @@ const content = {
         "blocks": [
           {
             "type": "p",
-            "text": "הסעיף הזה חל על האתר בלבד. **האפליקציה לא משתמשת בעוגיות ולא ב-Google Analytics.**"
+            "text": "הסעיף הזה חל על האתר בלבד. **האפליקציה לא משתמשת בעוגיות.** מדידת הפרסום באפליקציה, כולל Google Analytics for Firebase, מתוארת בסעיף 5.13."
           },
           {
             "type": "list",
@@ -1050,7 +1050,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "We do not use what you eat, your health information, your chats or your photos for advertising. We send emails with tips and offers only if you ticked that you want them (Section 5.1). To measure our own ads, the app reports installs and use to Meta and Google, sometimes with the phone's advertising ID. The details, and what you can choose, are in Section 5.13."
+            "text": "We do not use what you eat, your health information, your chats or your photos for advertising. We send emails with tips and offers only if you ticked that you want them (Section 5.1). To measure and tailor our own ads, the app reports installs and use to Meta and Google, sometimes with the phone's advertising ID. The details, and what you can choose, are in Section 5.13."
           }
         ]
       },
@@ -1380,7 +1380,7 @@ const content = {
             "ordered": false,
             "items": [
               {
-                "text": "That the app was installed, when it was opened, and how long you used it;",
+                "text": "That the app was installed, updated or removed (removal: on Android), when it was opened, and how long you used it;",
                 "children": []
               },
               {
@@ -1388,7 +1388,7 @@ const content = {
                 "children": []
               },
               {
-                "text": "A random number that each component creates for the app;",
+                "text": "A random number that each component creates for the app, and on iPhone also an identifier Apple gives to apps from the same developer;",
                 "children": []
               },
               {
@@ -1415,15 +1415,15 @@ const content = {
           },
           {
             "type": "p",
-            "text": "**What Google does with it:** It shows us how many people installed the app, how many come back, and which Google ads brought them. Google may also use the information under its own privacy policy. We do not send Google lists of users either."
+            "text": "**What Google does with it:** It shows us how many people installed the app, how many come back, and which Google ads brought them. Google may also use the information under its own privacy policy. We do not send Google lists of users either. However, our Google Ads account is linked to our Google Play account. Through that link Google itself creates groups of people who installed the Android app, and ads can be aimed at them. The link works outside the app, so the time-zone and 30-day rules below do not apply to it."
           },
           {
             "type": "p",
-            "text": "**Where it runs:** The measurement also applies to people aged 16 and 17. It does not run on a phone whose time zone is in the EEA or the UK. If you already used BetterChoice before this version of the policy, it starts for you only 30 days after we told you about it."
+            "text": "**Where it runs:** The measurement also applies to people aged 16 and 17. It does not run on a phone whose time zone is in the EEA or the UK. If you already used BetterChoice before this version of the policy, it starts for you only 30 days after we told you about it. If you reinstall or change phones before then, it may run until you sign in."
           },
           {
             "type": "p",
-            "text": "**How long:** We do not keep this information, and on our side it is not connected to your account. Meta and Google keep it under their own policies, so deleting your account with us does not delete it there. You can ask them for that."
+            "text": "**How long:** On our side this information is not connected to your account, so deleting the account does not delete it. Meta keeps it under its own policy, and you can ask Meta to delete it. Google's part is kept in our Google Analytics account for up to 14 months. For requests: info@betterchoice.live."
           },
           {
             "type": "p",
@@ -1663,7 +1663,7 @@ const content = {
                 "children": []
               },
               {
-                "text": "Ad measurement information (Section 5.13) is kept by Meta and Google, not by us. Deleting the account does not delete it there.",
+                "text": "Ad measurement information (Section 5.13) is kept by Meta and in our Google Analytics account. Deleting the account does not delete it.",
                 "children": []
               }
             ]
@@ -1798,7 +1798,7 @@ const content = {
         "blocks": [
           {
             "type": "p",
-            "text": "This section applies to the website only. **The app does not use cookies or Google Analytics.**"
+            "text": "This section applies to the website only. **The app does not use cookies.** Ad measurement in the app, including Google Analytics for Firebase, is described in Section 5.13."
           },
           {
             "type": "list",
