@@ -46,6 +46,9 @@
   --bc-carbs-well: rgba(0, 122, 255, 0.12);
   --bc-fat: #FF9500;
   --bc-fat-well: rgba(255, 149, 0, 0.12);
+  /* Cards: a soft shadow at rest, a little deeper on hover */
+  --bc-shadow-card: 2px 4px 12px rgba(0, 0, 0, 0.08);
+  --bc-shadow-card-hover: 2px 4px 16px rgba(0, 0, 0, 0.16);
 }
 
 .dark {
@@ -68,6 +71,8 @@
   --bc-carbs-well: rgba(0, 122, 255, 0.15);
   --bc-fat: #FF9F0A;
   --bc-fat-well: rgba(255, 149, 0, 0.15);
+  --bc-shadow-card: 2px 4px 12px rgba(0, 0, 0, 0.24);
+  --bc-shadow-card-hover: 2px 4px 16px rgba(0, 0, 0, 0.4);
 }
 
 /* The site palette: a warm canvas (light) and brown-charcoal (dark) with one green.

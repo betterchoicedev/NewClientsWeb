@@ -194,10 +194,10 @@ function Programs({ language }) {
             return (
               <article
                 key={p.goal}
-                className="group overflow-hidden rounded-bc-card border border-bc-border bg-bc-surface flex flex-col transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_48px_-24px_rgba(0,0,0,0.35)]"
+                className="group overflow-hidden rounded-bc-card border border-bc-border bg-bc-surface shadow-bc-card flex flex-col transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0,0,.5,1)] hover:scale-[1.01] hover:shadow-bc-card-hover motion-reduce:transform-none"
               >
                 <div className="relative overflow-hidden">
-                  <GoalScene goal={p.goal} className="block w-full aspect-[3/2] transition-transform duration-700 group-hover:scale-[1.04]" />
+                  <GoalScene goal={p.goal} className="block w-full aspect-[3/2]" />
                   {/* the day's target, pinned on the scene */}
                   <span className="absolute top-4 start-4 inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[14px] font-bold text-bc-text shadow-sm" style={{ backgroundColor: 'color-mix(in srgb, var(--bc-surface) 88%, transparent)', backdropFilter: 'blur(6px)' }}>
                     <span className="h-2 w-2 rounded-full bg-bc-accent" aria-hidden="true" />
@@ -263,7 +263,7 @@ function World({ language }) {
             const inner = (
               <>
                 <div className="overflow-hidden rounded-[24px] border border-bc-border">
-                  <GoalScene goal={w.scene} className="block w-full aspect-[4/3] transition-transform duration-500 group-hover:scale-[1.03]" />
+                  <GoalScene goal={w.scene} className="block w-full aspect-[4/3] transition-transform duration-300 ease-[cubic-bezier(0,0,.5,1)] group-hover:scale-[1.01] motion-reduce:transform-none" />
                 </div>
                 <p className="mt-4 text-[13px] font-bold text-bc-muted">{pick(w.label, language)}</p>
                 <p className="mt-1 font-choice font-medium text-[22px] text-bc-text">{pick(w.name, language)}</p>
