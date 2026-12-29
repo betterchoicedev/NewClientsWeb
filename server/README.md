@@ -91,16 +91,10 @@ The server will run on `https://newclientsweb-615263253386.me-west1.run.app` by 
 
 ### Stripe Checkout
 - `POST /api/stripe/create-checkout-session` - Create Stripe checkout session
-- `GET /api/stripe/checkout-session/:sessionId` - Get checkout session details
-
-### Payment Intents
-- `POST /api/stripe/create-payment-intent` - Create payment intent for custom checkout
 
 ### Subscription Management
-- `GET /api/stripe/subscriptions?customerId=USER_ID` - Get customer subscriptions
-- `POST /api/stripe/subscriptions/:id/cancel` - Cancel subscription
-- `POST /api/stripe/subscriptions/:id/reactivate` - Reactivate subscription
-- `POST /api/stripe/subscriptions/:id/payment-method` - Update payment method
+- `GET /api/stripe/my-subscription` - The signed-in user's plan
+- `POST /api/stripe/cancel-my-subscription` - Cancel the signed-in user's plan
 
 ### Webhooks
 - `POST /api/webhooks/stripe` - Stripe webhook endpoint
