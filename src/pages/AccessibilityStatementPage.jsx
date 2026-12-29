@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 import MarketingShell from '../components/brand/MarketingShell';
+import { isFromApp } from '../lib/fromApp';
 import { focusClass, titleFont } from '../components/brand/ui';
 
 const sectionClass = 'py-8 first:pt-0 last:pb-0';
@@ -393,6 +394,7 @@ const AccessibilityStatementPage = () => {
         </article>
 
         {/* Back to Home Link */}
+        {isFromApp() ? null : (
         <div className="mt-8">
           <Link
             to="/"
@@ -415,6 +417,7 @@ const AccessibilityStatementPage = () => {
             {language === 'hebrew' ? 'חזרה לעמוד הבית' : 'Back to Home'}
           </Link>
         </div>
+        )}
       </div>
     </MarketingShell>
   );

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { isFromApp } from '../lib/fromApp';
 import * as CookieConsent from 'vanilla-cookieconsent';
 import 'vanilla-cookieconsent/dist/cookieconsent.css';
 
@@ -7,12 +8,18 @@ const CookieConsentComponent = () => {
   const { language } = useLanguage();
 
   useEffect(() => {
+    // On a phone the bar would cover the whole unsubscribe page, which needs no such cookies.
+    if (window.location.pathname === '/unsubscribe') return;
+
     // Expose CookieConsent to window for external access
     window.CookieConsent = CookieConsent;
     
     // Determine the language to use
     const cookieLanguage = language === 'hebrew' ? 'he' : 'en';
     
+    // Opened from the app (see MarketingShell): its links must not bring the site menu back.
+    const fromApp = isFromApp() ? '?from=app' : '';
+
     // Initialize CookieConsent
     CookieConsent.run({
       cookie: {
@@ -62,8 +69,8 @@ const CookieConsentComponent = () => {
               acceptNecessaryBtn: "דחיית הכל",
               showPreferencesBtn: "ניהול העדפות",
               footer: `
-                <a href="/privacy-policy">מדיניות פרטיות</a>
-                <a href="/terms">תנאי שימוש</a>
+                <a href="/privacy-policy${fromApp}">מדיניות פרטיות</a>
+                <a href="/terms${fromApp}">תנאי שימוש</a>
                 <div style="margin-top: 10px;">
                   <button type="button" id="cc-lang-toggle-he" style="background: none; border: none; color: inherit; text-decoration: underline; cursor: pointer; font-size: 0.9em;">English</button>
                 </div>
@@ -128,8 +135,8 @@ const CookieConsentComponent = () => {
               acceptNecessaryBtn: "Reject all",
               showPreferencesBtn: "Manage preferences",
               footer: `
-                <a href="/privacy-policy">Privacy Policy</a>
-                <a href="/terms">Terms of Service</a>
+                <a href="/privacy-policy${fromApp}">Privacy Policy</a>
+                <a href="/terms${fromApp}">Terms of Service</a>
                 <div style="margin-top: 10px;">
                   <button type="button" id="cc-lang-toggle-en" style="background: none; border: none; color: inherit; text-decoration: underline; cursor: pointer; font-size: 0.9em;">עברית</button>
                 </div>

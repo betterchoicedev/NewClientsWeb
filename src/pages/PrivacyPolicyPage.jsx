@@ -7,8 +7,8 @@ import * as CookieConsent from 'vanilla-cookieconsent';
 
 const content = {
   "hebrew": {
-    "lastUpdated": "תאריך פרסום ותחילת תוקף: 30/11/2026",
-    "version": "גרסה: 1",
+    "lastUpdated": "תאריך פרסום ותחילת תוקף: 28/12/2026",
+    "version": "גרסה: 2",
     "note": "הנוסח העברי של מדיניות זו הוא הנוסח המחייב. הנוסח האנגלי הוא תרגום בלבד.",
     "sections": [
       {
@@ -122,7 +122,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "אנחנו לא משתמשים במידע שלכם לפרסום. אנחנו לא בונים פרופיל פרסומי ולא אוספים מזהה פרסום."
+            "text": "אנחנו לא משתמשים במידע שלכם לפרסום. היוצא מן הכלל הוא המיילים עם טיפים ומבצעים, אם סימנתם שאתם רוצים אותם (סעיף 5.1). אנחנו לא בונים פרופיל פרסומי ולא אוספים מזהה פרסום."
           }
         ]
       },
@@ -150,6 +150,10 @@ const content = {
                 "children": []
               }
             ]
+          },
+          {
+            "type": "p",
+            "text": "**מיילים עם טיפים ומבצעים.** נשלח אותם רק אם סימנתם שאתם רוצים. אנחנו שומרים שהסכמתם ומתי. חברת הדיוור ששולחת אותם בשבילנו מקבלת רק דוא\"ל, שם פרטי, שפה והשלב שלכם (למשל: נרשמתם, או שאתם בחודש החינמי). היא לא מקבלת מה אכלתם, משקל או מידע בריאותי. אפשר להפסיק בכל רגע בקישור שבתחתית כל מייל, או באפליקציה: הגדרות ← תזכורות."
           },
           {
             "type": "h",
@@ -380,6 +384,56 @@ const content = {
           {
             "type": "p",
             "text": "אם השתמשתם בתכונת שמירת תמונה, התמונה נשמרת גם בספריית התמונות שלכם."
+          },
+          {
+            "type": "h",
+            "text": "5.12 נתוני שימוש באפליקציה"
+          },
+          {
+            "type": "p",
+            "text": "אנחנו רוצים לדעת איפה אנשים נתקעים באפליקציה, כדי לשפר אותה. בשביל זה האפליקציה שולחת רישום של פעולות. למשל: נפתח מסך התשלום, התחיל חודש ניסיון, נפתחה התראה."
+          },
+          {
+            "type": "p",
+            "text": "**מה נשלח:**"
+          },
+          {
+            "type": "list",
+            "ordered": false,
+            "items": [
+              {
+                "text": "שם הפעולה ומתי היא קרתה;",
+                "children": []
+              },
+              {
+                "text": "פרט קצר על הפעולה, למשל באיזה שלב בשאלון הייתם או איזו תוכנית בחרתם;",
+                "children": []
+              },
+              {
+                "text": "גרסת האפליקציה, וסוג וגרסת מערכת ההפעלה (iOS או Android);",
+                "children": []
+              },
+              {
+                "text": "מספר אקראי שהאפליקציה יוצרת בטלפון. הוא לא מחובר לחשבון שלכם, ואנחנו לא יודעים של מי הוא.",
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "p",
+            "text": "**מה לא נשלח:** שם, דוא\"ל, טלפון, קוד משתמש, מה אכלתם, תמונות, הודעות בצ'אט, משקל, נתוני בריאות, מיקום ומזהה פרסום. אין הקלטת מסך ואין מעקב אחרי הקשות."
+          },
+          {
+            "type": "p",
+            "text": "**מי מקבל את המידע:** חברת PostHog. היא מעבדת את המידע בשבילנו, על שרתים בפרנקפורט, גרמניה. כמו כל שרת, היא רואה את כתובת ה-IP כשהאפליקציה מתחברת אליה. היא לא שומרת את הכתובת ולא מזהה לפיה מיקום. אנחנו לא מוכרים את המידע הזה ולא משתמשים בו לפרסום."
+          },
+          {
+            "type": "p",
+            "text": "**לכמה זמן:** 12 חודשים. אחרי זה המידע נמחק."
+          },
+          {
+            "type": "p",
+            "text": "**איך מכבים:** בהגדרות ← פרטיות ותנאים ← \"נתוני שימוש\". אחרי הכיבוי האפליקציה מפסיקה לשלוח, והמספר האקראי נמחק מהטלפון. מה שכבר נשלח לא מחובר אליכם, ולכן אי אפשר למצוא אותו ולמחוק אותו לפי שם או חשבון."
           }
         ]
       },
@@ -430,6 +484,12 @@ const content = {
                 "בלגיה (europe-west1)"
               ],
               [
+                "חברת הדיוור שלנו",
+                "שליחת מיילים עם טיפים ומבצעים, רק אם סימנתם שאתם רוצים",
+                "דוא\"ל, שם פרטי, שפה והשלב שלכם",
+                "שם החברה והמדינה יתווספו לפני המייל הראשון"
+              ],
+              [
                 "Stripe, Inc., עבור Better Choice AI, Co.",
                 "תשלומים",
                 "שם, דוא\"ל, פרטי כרטיס וחיוב, מנוי",
@@ -464,6 +524,12 @@ const content = {
                 "התראות תקלה לצוות, כשההתראה מופעלת",
                 "הודעת שגיאה, חריגה, הקשר טכני קצר, והערת מודל. זה לא היומן",
                 "ארצות הברית"
+              ],
+              [
+                "PostHog, Inc.",
+                "נתוני שימוש באפליקציה (מעבד מטעמנו)",
+                "שמות פעולות, גרסת האפליקציה ומערכת ההפעלה, מספר אקראי. כתובת ה-IP נראית בזמן החיבור ולא נשמרת. ראו סעיף 5.12",
+                "חברה אמריקאית. האחסון בפרנקפורט, גרמניה"
               ],
               [
                 "איש מקצוע או ארגון שהזמינו אתכם",
@@ -585,6 +651,10 @@ const content = {
               {
                 "text": "מידע שנחוץ למחלוקת משפטית או לטענה משפטית פתוחה, עד שהעניין מסתיים.",
                 "children": []
+              },
+              {
+                "text": "נתוני שימוש באפליקציה (סעיף 5.12) נשמרים 12 חודשים. הם לא מחוברים לחשבון, ולכן מחיקת החשבון לא מוחקת אותם.",
+                "children": []
               }
             ]
           },
@@ -633,7 +703,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "ביטול הסכמות במכשיר: הסכמות ל-AI בהגדרות האפליקציה, תחת \"איפוס הרשאות AI\". גישה לנתוני בריאות, מצלמה, מיקרופון והתראות בהגדרות הטלפון."
+            "text": "ביטול הסכמות במכשיר: הסכמות ל-AI בהגדרות האפליקציה, תחת \"איפוס הרשאות AI\". גישה לנתוני בריאות, מצלמה, מיקרופון והתראות בהגדרות הטלפון. מיילים עם טיפים ומבצעים בהגדרות האפליקציה, תחת תזכורות, או בקישור שבסוף כל מייל."
           },
           {
             "type": "p",
@@ -665,11 +735,19 @@ const content = {
                 "children": []
               },
               {
+                "text": "הסכמה: מיילים עם טיפים ומבצעים.",
+                "children": []
+              },
+              {
                 "text": "חובה חוקית: שמירת חשבוניות.",
                 "children": []
               },
               {
                 "text": "אינטרס לגיטימי: אבטחה ומניעת הונאה.",
+                "children": []
+              },
+              {
+                "text": "אינטרס לגיטימי: שיפור האפליקציה לפי נתוני שימוש (סעיף 5.12). אפשר לכבות את השליחה בהגדרות.",
                 "children": []
               }
             ]
@@ -775,8 +853,8 @@ const content = {
     ]
   },
   "english": {
-    "lastUpdated": "Publication and effective date: 30 November 2026",
-    "version": "Version: 1",
+    "lastUpdated": "Publication and effective date: 28 December 2026",
+    "version": "Version: 2",
     "note": "The Hebrew version of this policy controls. This English text is a translation.",
     "sections": [
       {
@@ -890,7 +968,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "We do not use your information for advertising. We do not build advertising profiles or collect an advertising ID."
+            "text": "We do not use your information for advertising. The one exception is the emails with tips and offers, if you ticked that you want them (Section 5.1). We do not build advertising profiles or collect an advertising ID."
           }
         ]
       },
@@ -918,6 +996,10 @@ const content = {
                 "children": []
               }
             ]
+          },
+          {
+            "type": "p",
+            "text": "**Emails with tips and offers.** We send them only if you ticked that you want them. We keep the fact that you agreed, and when. The company that sends them for us gets only your email, first name, language and stage (for example: you signed up, or you are in your free month). It does not get what you ate, your weight or any health data. You can stop at any time with the link at the bottom of every email, or in the app: Settings → Reminders."
           },
           {
             "type": "h",
@@ -1148,6 +1230,56 @@ const content = {
           {
             "type": "p",
             "text": "If you used the save-photo feature, the photo is also saved in your photo library."
+          },
+          {
+            "type": "h",
+            "text": "5.12 Usage data in the app"
+          },
+          {
+            "type": "p",
+            "text": "We want to know where people get stuck in the app, so we can make it better. For that, the app sends a record of actions. For example: the payment screen opened, a free month started, a notification was opened."
+          },
+          {
+            "type": "p",
+            "text": "**What is sent:**"
+          },
+          {
+            "type": "list",
+            "ordered": false,
+            "items": [
+              {
+                "text": "The name of the action and when it happened;",
+                "children": []
+              },
+              {
+                "text": "One short detail about it, for example which step of the questions you were on or which plan you chose;",
+                "children": []
+              },
+              {
+                "text": "The app version, and the type and version of the operating system (iOS or Android);",
+                "children": []
+              },
+              {
+                "text": "A random number the app creates on your phone. It is not connected to your account, and we do not know whose it is.",
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "p",
+            "text": "**What is not sent:** your name, email, phone number, user code, what you ate, photos, chat messages, weight, health data, location, or an advertising ID. There is no screen recording and no tracking of taps."
+          },
+          {
+            "type": "p",
+            "text": "**Who receives it:** PostHog. It processes this information for us, on servers in Frankfurt, Germany. Like any server, it sees the IP address when the app connects. It does not keep the address and does not work out a location from it. We do not sell this information and do not use it for advertising."
+          },
+          {
+            "type": "p",
+            "text": "**How long:** 12 months. After that it is deleted."
+          },
+          {
+            "type": "p",
+            "text": "**How to turn it off:** in Settings > Privacy & terms > \"Usage data\". After that the app stops sending, and the random number is deleted from your phone. What was already sent is not connected to you, so it cannot be found or deleted by name or account."
           }
         ]
       },
@@ -1198,6 +1330,12 @@ const content = {
                 "Belgium (europe-west1)"
               ],
               [
+                "Our email sending company",
+                "Sending emails with tips and offers, only if you ticked that you want them",
+                "Email, first name, language and your stage",
+                "Its name and country will be added before the first email"
+              ],
+              [
                 "Stripe, Inc., for Better Choice AI, Co.",
                 "Payments",
                 "Name, email, card and billing details, subscription",
@@ -1232,6 +1370,12 @@ const content = {
                 "Error alerts to our team, when alerts are turned on",
                 "The error message, the exception, a short technical context, and a model note. Not the diary",
                 "United States"
+              ],
+              [
+                "PostHog, Inc.",
+                "In-app usage data (processor on our behalf)",
+                "Action names, app and system version, a random number. The IP address is seen while connecting and is not kept. See Section 5.12",
+                "US company. Storage in Frankfurt, Germany"
               ],
               [
                 "A professional or organization that invited you",
@@ -1353,6 +1497,10 @@ const content = {
               {
                 "text": "Information needed for an open legal dispute or claim, until the matter ends.",
                 "children": []
+              },
+              {
+                "text": "In-app usage data (Section 5.12) is kept for 12 months. It is not connected to the account, so deleting the account does not delete it.",
+                "children": []
               }
             ]
           },
@@ -1401,7 +1549,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "Withdrawing consents on your device: AI consents in the app's Settings, under \"Reset AI permissions.\" Access to health data, the camera, the microphone, and notifications in your phone's settings."
+            "text": "Withdrawing consents on your device: AI consents in the app's Settings, under \"Reset AI permissions.\" Access to health data, the camera, the microphone, and notifications in your phone's settings. Emails with tips and offers in the app's Settings, under Reminders, or with the link at the bottom of every email."
           },
           {
             "type": "p",
@@ -1433,11 +1581,19 @@ const content = {
                 "children": []
               },
               {
+                "text": "Consent: emails with tips and offers.",
+                "children": []
+              },
+              {
                 "text": "Legal obligation: keeping invoices.",
                 "children": []
               },
               {
                 "text": "Legitimate interests: security and fraud prevention.",
+                "children": []
+              },
+              {
+                "text": "Legitimate interest: improving the app from usage data (Section 5.12). You can turn the sending off in Settings.",
                 "children": []
               }
             ]

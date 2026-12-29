@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { consumeOAuthHashIfPresent } from '../lib/apiClient';
 import { bootstrapClientRecordIfMissing } from '../supabase/auth';
+import { afterLoginPath } from '../lib/afterLogin';
 import { useLanguage } from '../context/LanguageContext';
 import { AuthShell, AuthNotice } from '../components/brand/AuthShell';
 
@@ -37,7 +38,7 @@ function AuthCallbackPage() {
         console.warn('[AuthCallback] client bootstrap failed (non-blocking):', e);
       }
 
-      navigate('/account', { replace: true });
+      navigate(afterLoginPath(), { replace: true });
     })();
   }, [navigate]);
 
