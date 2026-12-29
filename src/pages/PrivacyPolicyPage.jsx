@@ -122,7 +122,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "אנחנו לא משתמשים לפרסום במה שאכלתם, במידע הבריאותי, בצ'אט או בתמונות. כדי למדוד את הפרסומות שלנו, האפליקציה מדווחת ל-Meta על התקנות ועל שימוש, ולפעמים גם עם מזהה הפרסום של הטלפון. הפרטים, ומה אפשר לבחור, בסעיף 5.13."
+            "text": "אנחנו לא משתמשים לפרסום במה שאכלתם, במידע הבריאותי, בצ'אט או בתמונות. מיילים עם טיפים ומבצעים נשלח רק אם סימנתם שאתם רוצים אותם (סעיף 5.1). כדי למדוד את הפרסומות שלנו, האפליקציה מדווחת ל-Meta ול-Google על התקנות ועל שימוש, ולפעמים גם עם מזהה הפרסום של הטלפון. הפרטים, ומה אפשר לבחור, בסעיף 5.13."
           }
         ]
       },
@@ -437,11 +437,11 @@ const content = {
           },
           {
             "type": "h",
-            "text": "5.13 מדידת פרסום (Meta)"
+            "text": "5.13 מדידת פרסום (Meta ו-Google)"
           },
           {
             "type": "p",
-            "text": "אנחנו מפרסמים את BetterChoice בפייסבוק ובאינסטגרם. כדי לדעת אילו פרסומות עובדות, יש באפליקציה רכיב של Meta שמדווח לה על התקנות ועל שימוש. שום דבר באפליקציה לא תלוי בזה."
+            "text": "אנחנו מפרסמים את BetterChoice בפייסבוק, באינסטגרם וב-Google. כדי לדעת אילו פרסומות עובדות, יש באפליקציה רכיב של Meta ורכיב של Google (Firebase Analytics). הם מדווחים לשתי החברות על התקנות ועל שימוש. שום דבר באפליקציה לא תלוי בזה."
           },
           {
             "type": "p",
@@ -460,11 +460,11 @@ const content = {
                 "children": []
               },
               {
-                "text": "מספר אקראי שהרכיב של Meta יוצר בשביל האפליקציה;",
+                "text": "מספר אקראי שכל רכיב יוצר בשביל האפליקציה;",
                 "children": []
               },
               {
-                "text": "באייפון: מזהה הפרסום של Apple, רק אם בחרתם \"אפשר\" בשאלת המעקב של Apple;",
+                "text": "באייפון: מזהה הפרסום של Apple נשלח ל-Meta בלבד, ורק אם בחרתם \"אפשר\" בשאלת המעקב של Apple;",
                 "children": []
               },
               {
@@ -472,7 +472,7 @@ const content = {
                 "children": []
               },
               {
-                "text": "כתובת ה-IP, כמו בכל חיבור לשרת.",
+                "text": "כתובת ה-IP, כמו בכל חיבור לשרת. Google מזהה לפיה מיקום כללי, כמו עיר.",
                 "children": []
               }
             ]
@@ -487,15 +487,19 @@ const content = {
           },
           {
             "type": "p",
+            "text": "**מה Google עושה עם זה:** היא מראה לנו כמה אנשים התקינו את האפליקציה וכמה חוזרים אליה, ואילו פרסומות ב-Google הביאו אותם. היא עשויה להשתמש במידע גם לפי מדיניות הפרטיות שלה. גם ל-Google אנחנו לא שולחים רשימות של משתמשים."
+          },
+          {
+            "type": "p",
             "text": "**איפה זה פועל:** המדידה חלה גם על בני 16 ו-17. היא לא פועלת בטלפון שאזור הזמן שלו הוא באזור הכלכלי האירופי או בבריטניה. אם כבר השתמשתם ב-BetterChoice לפני הגרסה הזאת של המדיניות, המדידה תתחיל אצלכם רק 30 יום אחרי שהודענו לכם עליה."
           },
           {
             "type": "p",
-            "text": "**לכמה זמן:** אצלנו המידע הזה לא נשמר ולא מחובר לחשבון שלכם. Meta שומרת אותו לפי המדיניות שלה, ולכן מחיקת החשבון אצלנו לא מוחקת אותו אצל Meta. אפשר לבקש את זה מ-Meta."
+            "text": "**לכמה זמן:** אצלנו המידע הזה לא נשמר ולא מחובר לחשבון שלכם. Meta ו-Google שומרות אותו לפי המדיניות שלהן, ולכן מחיקת החשבון אצלנו לא מוחקת אותו אצלן. אפשר לבקש את זה מהן."
           },
           {
             "type": "p",
-            "text": "**מה אפשר לבחור:** באייפון אפשר לסרב בשאלת המעקב, או לשנות אחר כך בהגדרות הטלפון ← פרטיות ואבטחה ← מעקב. גם אם סירבתם, Meta מקבלת את ההתקנה ואת השימוש, אבל בלי מזהה הפרסום. באנדרואיד אפשר למחוק את מזהה הפרסום בהגדרות הטלפון. בפייסבוק ובאינסטגרם אפשר לבחור בהגדרות הפרסומות איך Meta משתמשת במידע מאפליקציות אחרות. אין כרגע כפתור באפליקציה שמכבה את המדידה לגמרי."
+            "text": "**מה אפשר לבחור:** באייפון אפשר לסרב בשאלת המעקב, או לשנות אחר כך בהגדרות הטלפון ← פרטיות ואבטחה ← מעקב. גם אם סירבתם, Meta ו-Google מקבלות את ההתקנה ואת השימוש, אבל בלי מזהה הפרסום. באנדרואיד אפשר למחוק את מזהה הפרסום בהגדרות הטלפון. בפייסבוק ובאינסטגרם אפשר לבחור בהגדרות הפרסומות איך Meta משתמשת במידע מאפליקציות אחרות. אין כרגע כפתור באפליקציה שמכבה את המדידה לגמרי."
           }
         ]
       },
@@ -597,6 +601,12 @@ const content = {
                 "Meta Platforms, Inc. ו-Meta Platforms Ireland Limited",
                 "מדידת הפרסומות שלנו והתאמתן",
                 "התקנה, שימוש באפליקציה, פרטי הטלפון, ולפעמים מזהה הפרסום. ראו סעיף 5.13",
+                "אירלנד וארצות הברית"
+              ],
+              [
+                "Google LLC ו-Google Ireland Limited (Firebase Analytics)",
+                "ספירת התקנות ושימוש, ומדידת הפרסומות שלנו ב-Google",
+                "התקנה, שימוש באפליקציה, פרטי הטלפון, מיקום כללי, ובאנדרואיד גם מזהה הפרסום. ראו סעיף 5.13",
                 "אירלנד וארצות הברית"
               ],
               [
@@ -725,7 +735,7 @@ const content = {
                 "children": []
               },
               {
-                "text": "מידע של מדידת פרסום (סעיף 5.13) נשמר אצל Meta ולא אצלנו. מחיקת החשבון לא מוחקת אותו אצל Meta.",
+                "text": "מידע של מדידת פרסום (סעיף 5.13) נשמר אצל Meta ו-Google ולא אצלנו. מחיקת החשבון לא מוחקת אותו אצלן.",
                 "children": []
               }
             ]
@@ -1040,7 +1050,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "We do not use what you eat, your health information, your chats or your photos for advertising. To measure our own ads, the app reports installs and use to Meta, sometimes with the phone's advertising ID. The details, and what you can choose, are in Section 5.13."
+            "text": "We do not use what you eat, your health information, your chats or your photos for advertising. We send emails with tips and offers only if you ticked that you want them (Section 5.1). To measure our own ads, the app reports installs and use to Meta and Google, sometimes with the phone's advertising ID. The details, and what you can choose, are in Section 5.13."
           }
         ]
       },
@@ -1355,11 +1365,11 @@ const content = {
           },
           {
             "type": "h",
-            "text": "5.13 Ad measurement (Meta)"
+            "text": "5.13 Ad measurement (Meta and Google)"
           },
           {
             "type": "p",
-            "text": "We advertise BetterChoice on Facebook and Instagram. To know which ads work, the app contains a component from Meta that reports installs and use to Meta. Nothing in the app depends on it."
+            "text": "We advertise BetterChoice on Facebook, Instagram and Google. To know which ads work, the app contains a component from Meta and one from Google (Firebase Analytics). They report installs and use to those two companies. Nothing in the app depends on it."
           },
           {
             "type": "p",
@@ -1378,11 +1388,11 @@ const content = {
                 "children": []
               },
               {
-                "text": "A random number that Meta's component creates for the app;",
+                "text": "A random number that each component creates for the app;",
                 "children": []
               },
               {
-                "text": "On iPhone: Apple's advertising identifier, only if you chose \"Allow\" when Apple asked about tracking;",
+                "text": "On iPhone: Apple's advertising identifier, to Meta only, and only if you chose \"Allow\" when Apple asked about tracking;",
                 "children": []
               },
               {
@@ -1390,7 +1400,7 @@ const content = {
                 "children": []
               },
               {
-                "text": "The IP address, as with any connection to a server.",
+                "text": "The IP address, as with any connection to a server. Google works out a general location from it, such as a city.",
                 "children": []
               }
             ]
@@ -1405,15 +1415,19 @@ const content = {
           },
           {
             "type": "p",
+            "text": "**What Google does with it:** It shows us how many people installed the app, how many come back, and which Google ads brought them. Google may also use the information under its own privacy policy. We do not send Google lists of users either."
+          },
+          {
+            "type": "p",
             "text": "**Where it runs:** The measurement also applies to people aged 16 and 17. It does not run on a phone whose time zone is in the EEA or the UK. If you already used BetterChoice before this version of the policy, it starts for you only 30 days after we told you about it."
           },
           {
             "type": "p",
-            "text": "**How long:** We do not keep this information, and on our side it is not connected to your account. Meta keeps it under its own policy, so deleting your account with us does not delete it at Meta. You can ask Meta for that."
+            "text": "**How long:** We do not keep this information, and on our side it is not connected to your account. Meta and Google keep it under their own policies, so deleting your account with us does not delete it there. You can ask them for that."
           },
           {
             "type": "p",
-            "text": "**What you can choose:** On iPhone you can refuse when asked about tracking, or change it later in the phone's Settings > Privacy & Security > Tracking. If you refuse, Meta still receives the install and the use, but without the advertising identifier. On Android you can delete the advertising ID in the phone's settings. On Facebook and Instagram you can choose in the ad settings how Meta uses information from other apps. There is currently no button in the app that turns the measurement off completely."
+            "text": "**What you can choose:** On iPhone you can refuse when asked about tracking, or change it later in the phone's Settings > Privacy & Security > Tracking. If you refuse, Meta and Google still receive the install and the use, but without the advertising identifier. On Android you can delete the advertising ID in the phone's settings. On Facebook and Instagram you can choose in the ad settings how Meta uses information from other apps. There is currently no button in the app that turns the measurement off completely."
           }
         ]
       },
@@ -1515,6 +1529,12 @@ const content = {
                 "Meta Platforms, Inc. and Meta Platforms Ireland Limited",
                 "Measuring and tailoring our ads",
                 "Install, app use, phone details, and sometimes the advertising ID. See Section 5.13",
+                "Ireland and the United States"
+              ],
+              [
+                "Google LLC and Google Ireland Limited (Firebase Analytics)",
+                "Counting installs and use, and measuring our Google ads",
+                "Install, app use, phone details, general location, and on Android the advertising ID. See Section 5.13",
                 "Ireland and the United States"
               ],
               [
@@ -1643,7 +1663,7 @@ const content = {
                 "children": []
               },
               {
-                "text": "Ad measurement information (Section 5.13) is kept by Meta, not by us. Deleting the account does not delete it at Meta.",
+                "text": "Ad measurement information (Section 5.13) is kept by Meta and Google, not by us. Deleting the account does not delete it there.",
                 "children": []
               }
             ]
