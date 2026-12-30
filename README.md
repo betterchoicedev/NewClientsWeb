@@ -106,6 +106,9 @@ Some API variables carry a `REACT_APP_` prefix for historical reasons. They are 
 | `MOBILE_OAUTH_REDIRECT`, `MOBILE_RESET_REDIRECT` | Mobile deep links (defaults `betterchoicemobile://auth/callback`, `betterchoicemobile://reset-password`) |
 | `PORT` | Listen port (default `8080`) |
 | `NODE_ENV` | `test` skips the free-month sweep. `development` enables dev-only endpoints |
+| `MAILERLITE_API_KEY` | MailerLite API key. If unset, email opt-in and opt-out skip MailerLite |
+| `MAILERLITE_GROUP_HE` | MailerLite group id for Hebrew email subscribers |
+| `MAILERLITE_GROUP_EN` | MailerLite group id for English email subscribers |
 
 The full set used in production lives on the Cloud Run service, not in `.env`. [to be confirmed: the complete Cloud Run variable list]
 

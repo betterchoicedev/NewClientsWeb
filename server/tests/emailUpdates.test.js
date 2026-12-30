@@ -2,6 +2,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+// Keep these tests off MailerLite even if a key is present in the environment.
+delete process.env.MAILERLITE_API_KEY;
+
 const { getEmailUpdates, setEmailUpdates, unsubscribe } = require('../services/email-updates');
 
 const TEXT = 'Send me tips and offers by email';

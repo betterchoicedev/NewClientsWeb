@@ -1,8 +1,10 @@
 // Emails with tips and offers: who said yes, and the one-tap way out.
 // Table email_subscriptions on the Clients DB (sql/email_subscriptions.sql).
 // A person is on the list only after ticking the box themselves; no other code writes here.
+// After a yes or a no is saved, MailerLite is told in the background (services/mailerlite.js).
 
 const TABLE = 'email_subscriptions';
+const mailerlite = require('./mailerlite');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const MAX_TEXT = 300;
@@ -27,18 +29,21 @@ function tickedAt(agoMs, now) {
   return new Date(now.getTime() - ago);
 }
 
-async function setEmailUpdates(userId, body, { clientDB, now = new Date() }) {
+async function setEmailUpdates(userId, body, deps = {}) {
+  const { clientDB, now = new Date() } = deps;
   // Only a real true or false: a missing or odd value must never read as a yes.
   if (typeof body?.subscribed !== 'boolean') throw httpError(400, 'subscribed must be true or false', 'bad_choice');
   // The app says whose choice this is. After a change of account on the same phone it is refused.
   if (body.userId !== userId) throw httpError(409, 'This choice belongs to another account', 'other_account');
   if (!body.subscribed) {
-    const { error } = await clientDB
+    const { data, error } = await clientDB
       .from(TABLE)
       .update({ subscribed: false, unsubscribed_at: now.toISOString() })
       .eq('user_id', userId)
-      .eq('subscribed', true);
+      .eq('subscribed', true)
+      .select('user_id');
     if (error) throw httpError(500, 'Could not save the email choice', 'db_error');
+    if (data && data.length) mailerlite.queueUnsubscribe(userId, { now }, deps);
     return { subscribed: false };
   }
   // The exact words this person saw, sent by the app version that showed them.
@@ -68,18 +73,22 @@ async function setEmailUpdates(userId, body, { clientDB, now = new Date() }) {
     { onConflict: 'user_id' },
   );
   if (error) throw httpError(500, 'Could not save the email choice', 'db_error');
+  mailerlite.queueSubscribe(userId, { language, consentedAt }, deps);
   return { subscribed: true };
 }
 
 /** From the link in an email, with no sign-in. The answer is the same for an unknown link. */
-async function unsubscribe(token, { clientDB, now = new Date() }) {
+async function unsubscribe(token, deps = {}) {
+  const { clientDB, now = new Date() } = deps;
   if (typeof token !== 'string' || !UUID.test(token)) throw httpError(400, 'This link is not complete', 'bad_link');
-  const { error } = await clientDB
+  const { data, error } = await clientDB
     .from(TABLE)
     .update({ subscribed: false, unsubscribed_at: now.toISOString() })
     .eq('unsubscribe_token', token.toLowerCase())
-    .eq('subscribed', true);
+    .eq('subscribed', true)
+    .select('user_id');
   if (error) throw httpError(500, 'Could not unsubscribe', 'db_error');
+  if (data && data[0]?.user_id) mailerlite.queueUnsubscribe(data[0].user_id, { now }, deps);
   return { subscribed: false };
 }
 
