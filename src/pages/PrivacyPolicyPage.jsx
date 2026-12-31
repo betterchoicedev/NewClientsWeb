@@ -153,7 +153,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "**מיילים עם טיפים ומבצעים.** נשלח אותם רק אם סימנתם שאתם רוצים. אנחנו שומרים שהסכמתם ומתי. חברת הדיוור ששולחת אותם בשבילנו מקבלת רק דוא\"ל, שם פרטי, שפה והשלב שלכם (למשל: נרשמתם, או שאתם בחודש החינמי). היא לא מקבלת מה אכלתם, משקל או מידע בריאותי. אפשר להפסיק בכל רגע בקישור שבתחתית כל מייל, או באפליקציה: הגדרות ← תזכורות."
+            "text": "**מיילים עם טיפים ומבצעים.** נשלח אותם רק אם סימנתם שאתם רוצים. אנחנו שומרים שהסכמתם ומתי. חברת MailerLite שולחת אותם בשבילנו. אנחנו מעבירים לה רק דוא\"ל, שם פרטי, שפה, מתי הסכמתם והשלב שלכם (למשל: נרשמתם, אתם בחודש החינמי, או אם כבר רשמתם ארוחה ראשונה, כן או לא). כשפותחים מייל או לוחצים על קישור בתוכו, היא יכולה לראות את זה ואת כתובת ה-IP. היא לא מקבלת מה אכלתם, משקל או מידע בריאותי. אפשר להפסיק בכל רגע בקישור שבתחתית כל מייל, או באפליקציה: הגדרות ← תזכורות."
           },
           {
             "type": "h",
@@ -484,10 +484,10 @@ const content = {
                 "בלגיה (europe-west1)"
               ],
               [
-                "חברת הדיוור שלנו",
+                "MailerLite, Inc.",
                 "שליחת מיילים עם טיפים ומבצעים, רק אם סימנתם שאתם רוצים",
-                "דוא\"ל, שם פרטי, שפה והשלב שלכם",
-                "שם החברה והמדינה יתווספו לפני המייל הראשון"
+                "דוא\"ל, שם פרטי, שפה, מתי הסכמתם והשלב שלכם. גם פתיחת מיילים, לחיצות על קישורים וכתובת ה-IP. ראו סעיף 5.1",
+                "חברה אמריקאית. האחסון באיחוד האירופי"
               ],
               [
                 "Stripe, Inc., עבור Better Choice AI, Co.",
@@ -999,7 +999,7 @@ const content = {
           },
           {
             "type": "p",
-            "text": "**Emails with tips and offers.** We send them only if you ticked that you want them. We keep the fact that you agreed, and when. The company that sends them for us gets only your email, first name, language and stage (for example: you signed up, or you are in your free month). It does not get what you ate, your weight or any health data. You can stop at any time with the link at the bottom of every email, or in the app: Settings → Reminders."
+            "text": "**Emails with tips and offers.** We send them only if you ticked that you want them. We keep the fact that you agreed, and when. MailerLite sends them for us. We give it only your email, first name, language, when you agreed, and your stage (for example: you signed up, you are in your free month, or whether you have logged a first meal, yes or no). When you open an email or tap a link in it, MailerLite can see that and your IP address. It does not get what you ate, your weight or any health data. You can stop at any time with the link at the bottom of every email, or in the app: Settings → Reminders."
           },
           {
             "type": "h",
@@ -1330,10 +1330,10 @@ const content = {
                 "Belgium (europe-west1)"
               ],
               [
-                "Our email sending company",
+                "MailerLite, Inc.",
                 "Sending emails with tips and offers, only if you ticked that you want them",
-                "Email, first name, language and your stage",
-                "Its name and country will be added before the first email"
+                "Email, first name, language, when you agreed and your stage. Also email opens, link taps and the IP address. See Section 5.1",
+                "US company. Storage in the European Union"
               ],
               [
                 "Stripe, Inc., for Better Choice AI, Co.",
